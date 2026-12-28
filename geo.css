@@ -1,0 +1,150 @@
+.geo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  width: 100%;
+  min-width: 0;
+  align-self: start;
+  box-shadow: var(--shadow);
+}
+[data-gps-help][hidden],
+.geo [hidden] {
+  display: none !important;
+}
+.geo-canvas {
+  width: 100%;
+  height: clamp(240px, 38dvh, 410px);
+  background: #e8efeb;
+}
+.driverGPS .geo-canvas {
+  height: clamp(190px, 29dvh, 305px);
+}
+.maps .geo-canvas {
+  height: clamp(340px, 55dvh, 630px);
+}
+.geo-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  min-height: 158px;
+  padding: 20px 24px;
+  color: #415369;
+  background:
+    radial-gradient(#dfe9e7 0.9px, transparent 1px) 0 0/12px 12px,
+    #f5faf8;
+  font-size: 13px;
+}
+.geo-symbol,
+.gps-car {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: white;
+  color: var(--green);
+  box-shadow: 0 3px 12px #0e2b401c;
+}
+.gps-car {
+  background: #007c51;
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 6px #00865326,
+    0 2px 7px #0c1b3260;
+}
+.geo:not([data-status='live']) .gps-car {
+  background: #52637a;
+}
+.geo-foot {
+  padding: 11px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.geo-foot strong {
+  font-size: 12px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.geo-foot strong:before {
+  content: '';
+  display: inline-block;
+  background: #d09729;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.geo[data-status='live'] strong:before {
+  background: var(--green);
+  box-shadow: 0 0 0 3px #00865315;
+}
+.geo-foot small {
+  font-size: 11px;
+  letter-spacing: -0.01em;
+}
+.geo-foot a,
+.geo .geo-follow {
+  font:
+    630 12px Inter,
+    Myanmar,
+    sans-serif;
+  color: var(--deep);
+  text-decoration: none;
+}
+.geo .geo-follow {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  background: white;
+  z-index: 810;
+}
+.geo .leaflet-control-attribution {
+  font-size: 10px;
+}
+.geo .leaflet-control-zoom a {
+  line-height: 30px;
+}
+.geo .leaflet-control-zoom {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tile-error:after {
+  content: 'Map tiles unavailable · Open map ↗';
+  position: absolute;
+  bottom: 24px;
+  left: 10px;
+  background: white;
+  padding: 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  z-index: 450;
+}
+.gps-note {
+  color: #44576a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gps-note a {
+  font-weight: 650;
+  color: var(--green);
+}
+@media (max-width: 600px) {
+  .maps .geo-canvas {
+    height: 325px;
+  }
+  .geo-foot {
+    padding: 10px 12px;
+  }
+}

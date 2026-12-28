@@ -1,0 +1,240 @@
+.file-entry,
+.file-panel button,
+.file-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  border: none;
+  background: #eff4f6;
+  color: #16304a;
+  font: inherit;
+  font-weight: 650;
+  border-radius: 11px;
+  padding: 10px 12px;
+  text-decoration: none;
+}
+.file-entry {
+  font-size: 13px;
+  width: 100%;
+  background: #e6f7ef;
+  color: #006b47;
+  min-height: 44px;
+}
+.file-entry span {
+  margin-left: auto;
+}
+dialog.file-panel {
+  margin: auto;
+  width: min(96%, 566px);
+  max-width: 100%;
+  max-height: 92dvh;
+  border: none;
+  border-radius: 20px;
+  overflow: auto;
+  padding: 0;
+  color: #102539;
+  background: #fff;
+  font:
+    500 13px/1.6 Inter,
+    Myanmar,
+    sans-serif;
+  box-shadow: 0 22px 65px #00182526;
+  text-align: left;
+}
+.file-panel::backdrop {
+  background: #06172c75;
+  backdrop-filter: blur(3px);
+}
+.file-panel header,
+.file-meta,
+.file-tools,
+.file-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.file-panel header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 16px;
+  background: white;
+  border-bottom: 1px solid #e3e9ee;
+}
+.file-panel header strong {
+  font-size: 16px;
+  flex: 1;
+}
+.file-panel header button {
+  font-size: 20px;
+  width: 34px;
+  height: 34px;
+}
+.file-panel section {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.file-panel small {
+  display: block;
+  font-size: 11px;
+  color: #586f7f;
+  line-height: 1.65;
+}
+.file-panel .file-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) auto 8px;
+  gap: 10px;
+  text-align: left;
+  padding: 13px 0;
+  background: white;
+  border-bottom: 1px solid #e6edf1;
+  border-radius: 0;
+  font-weight: 500;
+}
+.file-panel .file-row:hover {
+  background: #f5fbf8;
+}
+.file-row b {
+  font-size: 13px;
+}
+.file-symbol {
+  background: #e7f7ef;
+  color: #008653;
+  display: grid;
+  place-content: center;
+  border-radius: 11px;
+  height: 36px;
+}
+.file-status {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-radius: 20px;
+  color: #546578;
+  background: #eff4f6;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.file-status[data-state='Pending'] {
+  color: #845100;
+  background: #fff2d3;
+}
+.file-status[data-state='Verified'] {
+  color: #006d48;
+  background: #d9f7eb;
+}
+.file-status[data-state='Rejected'],
+.file-status[data-state='Re-upload'] {
+  color: #a42f32;
+  background: #ffe9e7;
+}
+.file-panel input,
+.file-panel textarea,
+.file-panel select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  background: #f7f9fa;
+  color: inherit;
+  border: 1px solid #dbe4e9;
+  border-radius: 11px;
+  min-height: 42px;
+  font: inherit;
+  padding: 9px;
+  margin: 0;
+}
+.file-panel select {
+  width: 38%;
+  flex: none;
+}
+.file-panel label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.file-image {
+  position: relative;
+  display: block;
+}
+.file-panel img {
+  width: 100%;
+  object-fit: contain;
+  max-height: 36dvh;
+  display: block;
+  border-radius: 13px;
+  background: #f0f4f7;
+}
+.file-image span {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  border-radius: 15px;
+  padding: 5px 11px;
+  color: white;
+  background: #02182bd6;
+  font-size: 11px;
+}
+.file-panel .file-note,
+.file-error {
+  color: #923e25;
+  white-space: pre-line;
+}
+.file-panel .file-primary {
+  background: #008653;
+  color: white;
+}
+.file-panel .file-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.file-actions button {
+  flex: auto;
+  font-size: 12px;
+  padding: 10px 7px;
+}
+.file-actions button:first-child {
+  color: #b53232;
+}
+.file-select {
+  padding-top: 10px;
+  border-top: 1px solid #e3e9ee;
+}
+.file-error:empty,
+#file-ready:empty {
+  display: none;
+}
+#file-ready {
+  display: grid;
+  gap: 10px;
+}
+.syncbusy .file-panel button {
+  opacity: 0.6;
+  cursor: progress;
+}
+.syncbar button[data-files] {
+  color: #aaf7cd;
+}
+@media (max-width: 550px) {
+  dialog.file-panel {
+    margin: auto auto 0;
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .file-panel section {
+    padding: 13px;
+  }
+  .file-panel .file-row {
+    gap: 7px;
+  }
+  .syncbar div a[href='/connect/'] {
+    display: none;
+  }
+}

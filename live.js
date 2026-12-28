@@ -1,0 +1,300 @@
+// A shared transport for all three apps. Only UI preferences stay on this device.
+const tripCode = (id) => 'TR-' + String(id).padStart(4, '0')
+const params = new URLSearchParams(location.search)
+const live = {
+  role: location.pathname.split('/')[1],
+  user: '',
+  revision: 0,
+  clockOffset: 0,
+  now() {
+    return Date.now() + this.clockOffset
+  },
+  nextExpiry: Infinity,
+  busy: false,
+  model: null,
+  url() {
+    return '/api/state?role=' + this.role
+  },
+  account(mode = 'login') {
+    location.replace(
+      '/auth/?role=' +
+        this.role +
+        '&mode=' +
+        mode +
+        (params.has('trip') ? '&trip=' + Number(params.get('trip')) : ''),
+    )
+  },
+  async authenticate(action, data = {}) {
+    try {
+      const response = await fetch('/api/auth/' + action + '?role=' + this.role, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-EVGO-Account': String(this.me.id) },
+        body: JSON.stringify(data),
+      })
+      const answer = await response.json()
+      if (!response.ok) throw Error(answer.error)
+      if (action === 'logout') {
+        sessionStorage.removeItem('evgo.gps.session')
+        return this.account()
+      }
+      location.reload()
+    } catch (e) {
+      toast(e.message)
+    }
+  },
+  status(label, err = false) {
+    const el = document.getElementById('connection')
+    if (el) {
+      el.textContent = label
+      el.classList.toggle('offline', err)
+    }
+  },
+  bar() {
+    const role = this.role
+    if (role === 'guest') return ''
+    return (
+      '<div class="syncbar"><a href="/connect/" id="connection">Connected</a><div>' +
+      FileUI.bar() +
+      '<a href="/auth/?role=' +
+      role +
+      '&mode=password">' +
+      (document.documentElement.lang === 'my' ? 'စကားဝှက်' : 'Password') +
+      '</a><a href="/connect/">EV GO ↗</a><button type="button" data-act="logout">' +
+      (document.documentElement.lang === 'my' ? 'ထွက်ရန်' : 'Sign out') +
+      '</button></div></div>'
+    )
+  },
+  async fetch(init, since = '') {
+    const headers = { ...init.headers }
+    if (this.me) headers['X-EVGO-Account'] = String(this.me.id)
+    const response = await fetch(this.url() + since, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(init.body?.length > 100000 ? 90000 : 12000),
+    })
+    if (response.status === 401) {
+      this.account()
+      return
+    }
+    if (response.status === 204) return
+    const item = await response.json()
+    if (!response.ok) throw Object.assign(Error(item.error), { status: response.status })
+    return item
+  },
+  apply(item, initial = false, local = false) {
+    if (item?.inboxOnly) return Inbox.update(item.inbox, true)
+    if (!item || item.revision < this.revision) return
+    if (this.me && item.me.id !== this.me.id) return location.reload()
+    Inbox.update(item.inbox, initial || local)
+    if (this.role === 'office') Safety.alerts(item.model.issues)
+    // A stale modal must not retain passenger details or an active GPS view after reassignment.
+    const changedAccess =
+      this.model &&
+      !local &&
+      (this.role === 'office'
+        ? JSON.stringify(item.model.roles) !== JSON.stringify(this.model.roles)
+        : this.role === 'driver'
+          ? item.model.driver.documentHold !== this.model.driver.documentHold ||
+            this.model.trips.some(
+              (d) =>
+                ['Scheduled', 'Active'].includes(d.status) &&
+                !item.model.trips.some((x) => x.id === d.id && x.status !== 'Cancelled'),
+            )
+          : this.model.bookings.some((b) => {
+              const next = item.model.bookings.find((x) => x.id === b.id)
+              return (
+                !next ||
+                next.ticketNo !== b.ticketNo ||
+                next.status !== b.status ||
+                this.model.trips.find((x) => x.id === b.trip)?.onHold !==
+                  item.model.trips.find((x) => x.id === b.trip)?.onHold
+              )
+            }))
+    if (changedAccess) {
+      document.querySelector('dialog[open]')?.close()
+    } else if (!initial && !local && this.defer?.()) {
+      this.status('Update pending', true)
+      return
+    }
+    const expired = this.now() >= this.nextExpiry
+    this.clockOffset = item.serverTime - Date.now()
+    this.nextExpiry = Infinity
+    if (this.role !== 'driver')
+      for (const trip of item.model.trips) {
+        const start = Schedule.start(trip)
+        if (trip.status === 'Scheduled' && start > item.serverTime)
+          this.nextExpiry = Math.min(this.nextExpiry, start)
+      }
+    this.me = item.me
+    this.user = item.me.subject || item.me.id
+    const changed =
+      initial || local || expired || JSON.stringify(this.model) !== JSON.stringify(item.model)
+    this.revision = item.revision
+    this.guestOrigin = item.guestOrigin || location.origin
+    this.model = item.model
+    if (changed) {
+      this.receive(item.model, initial, local, item.result)
+      FileUI.refresh()
+      Inbox.paint()
+      if (initial) Inbox.init(item.pushKey)
+    }
+    this.status('Connected')
+  },
+  async refresh(initial = false) {
+    if (this.busy) return
+    const mark = this.revision
+    try {
+      const data = await this.fetch(
+        {},
+        initial || this.now() >= this.nextExpiry ? '' : '&since=' + mark + '&inbox=' + Inbox.version,
+      )
+      if (!this.busy && mark === this.revision) {
+        if (data) this.apply(data, initial)
+        else this.status('Connected')
+      }
+    } catch (e) {
+      this.status('Reconnecting…', true)
+      if (!this.revision)
+        document.querySelector('#app').innerHTML =
+          '<div class="syncerror">EV GO · Connection unavailable. Retrying… <a href="/connect/">All apps</a></div>'
+      console.error(e)
+    }
+  },
+  async start(user, receive, defer) {
+    this.user = user
+    this.receive = receive
+    this.defer = defer
+    await this.refresh(true)
+    // Let inactive tabs sleep. GPS has its own independent update interval.
+    let polling = false
+    const poll = async () => {
+      if (document.hidden || polling || this.busy) return
+      polling = true
+      try {
+        await this.refresh(!this.revision)
+      } finally {
+        polling = false
+      }
+    }
+    setInterval(poll, 3500)
+    window.addEventListener('focus', poll)
+    document.addEventListener('visibilitychange', poll)
+  },
+  async send(action, payload = {}, success, onError) {
+    if (this.busy) return
+    this.busy = true
+    this.status('Saving…')
+    document.body.classList.add('syncbusy')
+    try {
+      const protectedAction = [
+        'sos',
+        'ackSOS',
+        'resolve',
+        'book',
+        'saveBooking',
+        'accept',
+        'publish',
+        'reassign',
+        'rejectBook',
+        'cancelYes',
+        'cancelTripYes',
+        'rejectSlip',
+        'submit',
+        'transfer',
+        'send',
+        'verify',
+        'lock',
+        'saveCash',
+        'saveRefund',
+        'request',
+        'payOutPaid',
+        'settleYes',
+      ].includes(action)
+      const requestId = protectedAction
+        ? Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+            n.toString(16).padStart(8, '0'),
+          ).join('')
+        : undefined
+      const init = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: this.revision, action, payload, requestId }),
+      }
+      // An interrupted response may already have committed. Replay exactly the same command once.
+      let data
+      try {
+        data = await this.fetch(init)
+      } catch (e) {
+        if (!requestId || e.status) throw e
+        data = await this.fetch(init)
+      }
+      this.apply(data, false, true)
+      if (data) success?.(data.result)
+    } catch (e) {
+      console.error(e)
+      if (!onError) document.querySelector('dialog[open]')?.close()
+      try {
+        this.apply(await this.fetch({}), false, true)
+        if (
+          this.role === 'passenger' &&
+          view === 'review' &&
+          D.seats.some((id) => occupied(D, D.car).has(id))
+        )
+          go('seats', true)
+      } catch {
+        this.status('Offline', true)
+      }
+      if (this.role === 'office') render()
+      ;(onError || toast)(
+        e.status ? e.message : 'Could not confirm save. Check your connection and refresh.',
+      )
+    } finally {
+      this.busy = false
+      document.body.classList.remove('syncbusy')
+    }
+  },
+}
+document.addEventListener(
+  'click',
+  (e) => {
+    if (live.busy) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  },
+  true,
+)
+function seatRows(rows, draw) {
+  return rows
+    .slice(1)
+    .map(
+      (n, i) =>
+        '<div class="seatrow">' +
+        Array.from({ length: n }, (_, j) => draw(String.fromCharCode(66 + i) + (j + 1))).join('') +
+        '</div>',
+    )
+    .join('')
+}
+
+function trackingLink(token) {
+  return live.guestOrigin + '/track/#' + token
+}
+function shareTracking(url) {
+  if (navigator.share)
+    return navigator.share({ title: 'EV GO · Live tracking', url }).catch((e) => {
+      if (e.name !== 'AbortError') copyTracking(url)
+    })
+  return copyTracking(url)
+}
+async function copyTracking(url) {
+  try {
+    await navigator.clipboard.writeText(url)
+    toast(t('Tracking link copied', 'လင့်ခ် ကူးပြီးပါပြီ'))
+  } catch {
+    window.prompt(t('Copy tracking link', 'လင့်ခ်ကူးရန်'), url)
+  }
+}
+
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload()
+})

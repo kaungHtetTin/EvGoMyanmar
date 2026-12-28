@@ -1,0 +1,165 @@
+.dial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  color: #00794e;
+  font-weight: 650;
+  font-size: 13px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: #008653;
+}
+#pinMap {
+  height: clamp(215px, 40vh, 380px);
+  border-radius: 14px;
+  isolation: isolate;
+}
+.sosPanel,
+.urgentNotice {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff0ee;
+  color: #942420;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sosPanel .dial {
+  justify-content: start;
+}
+#sosAlert:not([hidden]),
+.btn.urgent {
+  background: #b92731;
+  color: white;
+}
+#sosAlert:not([hidden]) {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  padding: 11px 14px;
+  font-weight: 700;
+  border-radius: 14px;
+  z-index: 1100;
+  box-shadow: 0 4px 20px #7f1d1d42;
+}
+#sosError {
+  color: #ab1b1b;
+}
+#sosTrip {
+  width: 100%;
+  min-width: 0;
+}
+.travelDoc {
+  min-width: 0;
+  background: white;
+  border: 1px solid #d7e3df;
+  border-radius: 17px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: #193141;
+  font-variant-numeric: tabular-nums;
+}
+.docHead {
+  background: #103830;
+  color: white;
+  padding: 18px;
+  display: grid;
+  gap: 5px;
+}
+.docHead strong {
+  letter-spacing: 1px;
+  font-size: 16px;
+}
+.docHead h2 {
+  font-size: 20px;
+  margin: 0;
+  color: inherit;
+}
+.docHead b {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #99edc4;
+}
+.docBody {
+  display: grid;
+  gap: 7px;
+  padding: 16px;
+}
+.docLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  break-inside: avoid;
+}
+.docLine b {
+  text-align: right;
+}
+.docBody small {
+  display: block;
+  color: #516675;
+  line-height: 1.5;
+}
+.docBody hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px dashed #bed2ca;
+  margin: 5px 0;
+}
+@media print {
+  body:has(.travelDoc),
+  body:has(.travelDoc) .page,
+  body:has(.travelDoc) dialog[open],
+  body:has(.travelDoc) .dbody,
+  body:has(.travelDoc) .travelDoc {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: white !important;
+    padding: 0 !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+  body:has(dialog[open] .travelDoc) #app,
+  body:has(.travelDoc)
+    :is(
+      .dhead,
+      .dfoot,
+      .noPrint,
+      #toast,
+      .syncbar,
+      .bar,
+      .inbox-banner,
+      #sosAlert,
+      .urgentNotice,
+      .pagehead,
+      .sosPanel,
+      nav
+    ) {
+    display: none !important;
+  }
+  body:has(.travelDoc) dialog::backdrop {
+    background: transparent;
+  }
+  .docHead,
+  .docHead b,
+  .docHead h2 {
+    background: white;
+    color: black;
+  }
+}

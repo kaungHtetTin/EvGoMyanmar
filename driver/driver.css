@@ -1,0 +1,597 @@
+body {
+  background: #f5f7f8;
+}
+.bar .roundPhoto {
+  height: 39px;
+  width: 39px;
+}
+.driverBadge {
+  font-weight: 660;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  color: var(--deep);
+  background: var(--mint);
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.welcome {
+  margin: 18px 0 16px;
+}
+.welcome h1 {
+  font-size: 22px;
+  line-height: 1.25;
+  margin-top: 4px;
+  letter-spacing: -0.04em;
+}
+.welcome small {
+  font-size: 12px;
+  font-weight: 540;
+  margin: 0;
+}
+.welcome .btn {
+  min-height: 42px;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 9px 12px;
+  gap: 5px;
+}
+.dashGrid {
+  display: grid;
+  gap: 16px;
+}
+.dashGrid > .stack {
+  gap: 16px;
+}
+.dashGrid .card {
+  padding: 16px;
+}
+.driveHero {
+  background:
+    linear-gradient(90deg, #061f31ef 0%, #062534d9 31%, #122c3559 66%, #03132514 92%),
+    linear-gradient(0deg, #09162870, transparent 50%),
+    url(assets/journey.png) 60% center/cover;
+  border-radius: 20px;
+  isolation: isolate;
+  position: relative;
+  padding: 17px;
+  color: white;
+  box-shadow: var(--shadow);
+}
+.driveHero .route {
+  font-size: clamp(20px, 5.7vw, 28px);
+  font-weight: 680;
+  gap: 9px;
+  letter-spacing: -0.045em;
+  margin: 17px 0 6px;
+  line-height: 1.3;
+}
+.driveHero .route svg {
+  color: var(--accent);
+  width: 21px;
+  height: 21px;
+}
+.driveHero .dateRow {
+  font-size: 13px;
+  font-weight: 570;
+}
+.facts {
+  margin: 12px 0 19px;
+  font-size: 12px;
+  gap: 9px;
+}
+.facts span,
+.heroTag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.facts span + span {
+  border-left: 1px solid #ffffff65;
+  padding-left: 10px;
+}
+.heroTag {
+  background: #064e40cc;
+  color: #adffda;
+  border: 1px solid #4ab78b66;
+  font-size: 11px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-weight: 630;
+}
+.heroTag i {
+  height: 6px;
+  width: 6px;
+  border-radius: 100%;
+  background: var(--accent);
+}
+.idLabel {
+  font-size: 11px;
+  letter-spacing: 0.045em;
+  font-weight: 570;
+  background: #06193261;
+  color: white;
+  backdrop-filter: blur(8px);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.driveHero .btn {
+  font-size: 13px;
+  padding: 9px 13px;
+  min-height: 43px;
+  gap: 6px;
+  background: var(--accent);
+  color: #03372e;
+}
+.driveHero .btn.frost {
+  color: white;
+  background: #061c3240;
+  border: 1px solid #ffffff6b;
+  backdrop-filter: blur(13px);
+}
+.driveHero .btn:hover {
+  color: white;
+  background: var(--deep);
+}
+.count {
+  display: inline-block;
+  border-radius: 7px;
+  padding: 3px 7px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 12px;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.dashGrid h3 {
+  font-size: 17px;
+}
+.rowsCompact > :first-child {
+  border-top: none;
+}
+.rowsCompact {
+  margin-top: -6px;
+}
+.rowsCompact > :last-child {
+  padding-bottom: 0;
+}
+.passRow,
+.tripRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  justify-content: start;
+}
+.tripRow .route {
+  font-size: 14px;
+  gap: 5px;
+}
+.tripRow .thumb {
+  width: 44px;
+  height: 44px;
+}
+.tripRow > .icon:last-child {
+  color: #87909c;
+}
+.tripRow .end {
+  text-align: right;
+}
+.tripRow .end .tag {
+  margin-top: 4px;
+}
+.tripRow .small {
+  margin-top: 3px;
+}
+.seatBadge {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: 11px;
+  background: #e5f6ef;
+  color: #007047;
+  flex: none;
+  font-weight: 700;
+  font-size: 13px;
+}
+.passRow .grow,
+.tripRow .grow {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.passRow .grow.row {
+  gap: 10px;
+  text-align: left;
+  padding-block: 3px;
+}
+.passRow b {
+  font-size: 14px;
+}
+.passRow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.passRow .iconbtn {
+  color: var(--green);
+  width: 36px;
+  height: 36px;
+}
+.tripRow b {
+  font-size: 13px;
+}
+.big {
+  font-size: 28px;
+  font-weight: 710;
+  letter-spacing: -0.05em;
+}
+.big span {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  font-weight: 570;
+}
+.chart {
+  display: flex;
+  gap: 10px;
+  background: repeating-linear-gradient(0deg, transparent 0 32%, #e4ebeb 32% 33%);
+  background-size: 100% 76px;
+  background-repeat: no-repeat;
+  align-items: end;
+}
+.barCol {
+  flex: 1;
+  flex-direction: column;
+  min-height: 100px;
+  justify-content: flex-end;
+  padding: 0;
+}
+.barCol i {
+  width: 80%;
+  max-width: 34px;
+  background: #ace4ce;
+  border-radius: 6px 6px 2px 2px;
+}
+.barCol:hover i,
+.barCol:nth-last-child(2) i {
+  background: var(--green);
+}
+.barCol.zero i {
+  background: #cfd8dc;
+}
+.barCol small {
+  font-size: 11px;
+}
+.carPhoto {
+  width: 100%;
+  border-radius: 17px;
+}
+.alignEnd {
+  align-items: end;
+}
+.alignEnd label {
+  flex: 1;
+}
+.alignEnd .btn {
+  min-height: 44px;
+}
+.driverMap {
+  height: 265px;
+  cursor: default;
+}
+.stopPin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: white;
+  width: 39px;
+  height: 39px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 2px 8px #10213933;
+  z-index: 2;
+}
+.stopPin:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+.stopPin.here {
+  color: #fff;
+  background: var(--green);
+  box-shadow: 0 0 0 6px #00865333;
+}
+.segment button {
+  height: 44px;
+}
+:lang(my) .route {
+  letter-spacing: 0;
+}
+:lang(my) h1 {
+  letter-spacing: 0;
+}
+:lang(my) .driveHero .route {
+  font-size: 21px;
+}
+:lang(my) .welcome h1 {
+  font-size: 19px;
+}
+:lang(my) .passRow .tag {
+  max-width: 90px;
+}
+@media (max-width: 365px) {
+  .driveHero {
+    padding: 14px;
+  }
+  .driveHero .btn {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .dashGrid .card {
+    padding: 12px;
+  }
+  .passRow,
+  .tripRow {
+    gap: 6px;
+  }
+  .passRow .grow.row {
+    gap: 6px;
+  }
+  .seatBadge {
+    width: 32px;
+  }
+  .tripRow .route {
+    font-size: 13px;
+  }
+  .tripRow .small {
+    font-size: 11px;
+  }
+  .welcome .btn {
+    padding: 8px;
+  }
+  .facts {
+    font-size: 11px;
+  }
+}
+@media (min-width: 550px) {
+  .driveHero {
+    padding: 26px;
+  }
+  .driveHero .route,
+  :lang(my) .driveHero .route {
+    font-size: 31px;
+  }
+  .facts {
+    font-size: 14px;
+    gap: 15px;
+  }
+  .driveHero .btn {
+    padding-inline: 21px;
+    font-size: 14px;
+  }
+  .driveHero {
+    background-position: 50% 57%;
+  }
+  .driveHero .dateRow {
+    font-size: 15px;
+  }
+  .welcome h1 {
+    font-size: 28px;
+  }
+  .passRow small {
+    font-size: 13px;
+  }
+  .passRow b {
+    font-size: 15px;
+  }
+  .driveHero .route svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (min-width: 830px) {
+  .welcome {
+    margin: 30px 0 22px;
+  }
+  .welcome small {
+    font-size: 14px;
+  }
+  .welcome h1 {
+    font-size: 31px;
+  }
+  .welcome .btn {
+    font-size: 14px;
+    padding: 12px 19px;
+    gap: 8px;
+  }
+  .dashGrid {
+    grid-template-columns: 1.55fr 1fr;
+    gap: 22px;
+  }
+  .dashGrid > .stack {
+    gap: 20px;
+  }
+  .dashGrid .card {
+    padding: 20px 22px;
+  }
+  .driveHero {
+    min-height: 294px;
+    padding: 26px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .driveHero .route {
+    font-size: clamp(26px, 2.55vw, 34px);
+    margin-top: 22px;
+  }
+  .facts {
+    margin: 17px 0 24px;
+  }
+  .driverBadge {
+    font-size: 12px;
+  }
+  .dashGrid h3 {
+    font-size: 18px;
+  }
+  .passRow {
+    gap: 20px;
+  }
+  .passRow .grow.row {
+    gap: 16px;
+  }
+  .passRow .tag {
+    font-size: 12px;
+  }
+  .seatBadge {
+    width: 42px;
+    height: 43px;
+  }
+  .manifest {
+    flex: 1;
+  }
+  .tripRow .route {
+    font-size: 15px;
+  }
+  .dashGrid .tripRow {
+    padding: 16px 0;
+    gap: 12px;
+  }
+  .dashGrid .tripRow:last-child {
+    padding-bottom: 4px;
+  }
+  .driveHero .btn {
+    min-height: 46px;
+  }
+  .week.card {
+    gap: 10px;
+    min-height: 294px;
+  }
+  .chart {
+    gap: 7px;
+  }
+}
+@media (min-width: 830px) and (max-width: 990px) {
+  .dashGrid {
+    gap: 14px;
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .dashGrid .card {
+    padding: 15px;
+  }
+  .tripRow .thumb {
+    width: 34px;
+    height: 38px;
+  }
+  .dashGrid .tripRow {
+    gap: 6px;
+  }
+  .tripRow .route {
+    font-size: 14px;
+  }
+}
+.dashGrid > * {
+  min-width: 0;
+}
+.barCol {
+  min-width: 0;
+}
+.passRow .tag {
+  flex: none;
+}
+.driveHero .facts span {
+  text-shadow: 0 1px 4px #02112e;
+}
+.driverMap .tag {
+  pointer-events: none;
+}
+.stopPin:nth-of-type(2) {
+  z-index: 3;
+}
+.driverMap .car {
+  z-index: 1;
+}
+#toast {
+  bottom: auto;
+  top: 10px;
+}
+.runActions {
+  display: flex;
+  gap: 8px;
+}
+.runActions .btn {
+  min-width: 0;
+  flex: 1;
+}
+.runActions .iconbtn {
+  align-self: center;
+}
+.compactRun {
+  padding: 13px 16px;
+}
+.card.stack.compactRun {
+  gap: 10px;
+}
+@media (max-width: 380px) {
+  .driveHero .facts {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .driveHero .facts span + span {
+    padding-left: 6px;
+  }
+  .passRow .tag {
+    font-size: 10px;
+    padding: 4px;
+  }
+  .dashGrid .passRow {
+    gap: 5px;
+  }
+  .dashGrid .passRow .grow.row {
+    gap: 5px;
+  }
+  .barCol small {
+    font-size: 10px;
+  }
+  .week .chart {
+    gap: 6px;
+  }
+  .tripRow .small {
+    font-size: 10px;
+  }
+  .tripRow {
+    gap: 6px;
+  }
+  .driverMap {
+    height: 224px;
+  }
+  .page .alignEnd .btn {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .driveHero .route:lang(my) {
+    font-size: 18px;
+  }
+}
+@media (min-width: 830px) {
+  .dashGrid {
+    grid-template-rows: auto auto;
+    align-items: stretch;
+  }
+  .dashGrid > .stack {
+    display: grid;
+    grid-row: 1/3;
+    grid-template-rows: subgrid;
+  }
+  .dashGrid aside .rowsCompact {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+  }
+  .driveHero {
+    background-position: center 53%;
+  }
+}

@@ -1,0 +1,136 @@
+.legend {
+  margin: 19px 0 12px;
+  gap: 16px;
+  font-size: 11px;
+  font-weight: 540;
+  color: #546172;
+}
+.legend i,
+.seatmini {
+  width: 15px;
+  height: 15px;
+  border: 1.4px solid #a9b5c1;
+  display: inline-block;
+  border-radius: 4px;
+  background: white;
+}
+.legend .row {
+  gap: 6px;
+}
+.cabin {
+  border: 1.5px solid #d7dee5;
+  box-shadow: inset 0 0 0 5px #edf1f4;
+  background: white;
+  border-radius: 46px 46px 26px 26px;
+  padding: 18px 25px 24px;
+  max-width: 268px;
+  margin: 0 auto;
+  position: relative;
+}
+.cabin:before {
+  position: absolute;
+  content: '';
+  top: 52px;
+  left: -4px;
+  width: 4px;
+  height: 54px;
+  background: #d0d7de;
+  border-radius: 6px;
+  box-shadow: 0 95px #d0d7de;
+}
+.wind {
+  height: 22px;
+  border-top: 5px solid #dce3e9;
+  border-radius: 50%;
+  margin-bottom: 7px;
+}
+.seatrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.seatrow + .seatrow {
+  margin-top: 22px;
+}
+.chair {
+  width: 55px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-weight: 540;
+}
+.seat {
+  width: 49px;
+  height: 47px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1.5px solid #9fabb9;
+  border-radius: 12px 12px 10px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 660;
+  box-shadow: 0 3px 0 #d7dee5;
+  padding-bottom: 4px;
+}
+.seat:after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: 4px;
+  right: 4px;
+  border: 1.5px solid #9fabb9;
+  height: 7px;
+  border-radius: 5px;
+  background: #f6f8fa;
+}
+.seat:before {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  left: -4px;
+  width: 5px;
+  height: 19px;
+  background: #dee4e9;
+  border-radius: 5px;
+  box-shadow: 47px 0 #dee4e9;
+}
+.taken,
+.legend .taken {
+  background: #e1e6ec;
+  color: #8994a4;
+  border-color: #dbe0e7;
+}
+.taken:after {
+  background: #d3dae2;
+  border-color: #cbd3dc;
+}
+.selected,
+.legend .selected,
+.seat.selected:hover {
+  background: var(--green);
+  border-color: var(--deep);
+  color: white;
+}
+.seat.selected {
+  box-shadow: 0 3px 0 #045435;
+}
+.selected:after {
+  background: #059763;
+  border-color: #00613d;
+}
+.selected:before {
+  background: #006f45;
+  box-shadow: 47px 0 #006f45;
+}
+.paybar {
+  padding: 15px 18px 24px;
+  background: white;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+}

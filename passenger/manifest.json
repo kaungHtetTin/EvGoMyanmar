@@ -1,0 +1,22 @@
+{
+  "name": "EV GO · Passenger",
+  "short_name": "EV GO Passenger",
+  "id": "/passenger/",
+  "start_url": "/passenger/",
+  "scope": "/passenger/",
+  "display": "standalone",
+  "theme_color": "#008653",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/assets/evgo-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/evgo-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

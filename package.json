@@ -1,0 +1,22 @@
+{
+  "name": "evgo",
+  "version": "0.2.0",
+  "private": true,
+  "description": "EV GO shared hosting web app",
+  "main": "server.js",
+  "engines": {
+    "node": "22.x || 24.x"
+  },
+  "scripts": {
+    "push-keys": "web-push generate-vapid-keys --json",
+    "file-key": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('hex'))\"",
+    "start": "node server.js",
+    "test": "node tests/tracking.cjs && node tests/finance.cjs && node tests/scheduling.cjs",
+    "db:import": "node scripts/import-sqlite.cjs"
+  },
+  "dependencies": {
+    "mysql2": "3.27.0",
+    "sharp": "0.35.6",
+    "web-push": "3.6.7"
+  }
+}
