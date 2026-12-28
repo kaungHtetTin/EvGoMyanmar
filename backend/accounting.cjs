@@ -21,6 +21,11 @@ function journal(s) {
   function add(date, type, ref, office, driverCash, driver, account = '', trip = 0) {
     entries.push({ date, type, ref, office, driverCash, driver, account, trip })
   }
+  for (const x of s.expenses || []) {
+    const ref = 'EXP-' + String(x.id).padStart(6, '0')
+    add(x.date, 'Expense', ref, -x.amount, 0, null, x.account)
+    if (x.void) add(x.void.date, 'Expense reversal', ref, x.amount, 0, null, x.account)
+  }
   for (const x of s.slips)
     if (x.status === 'Verified') {
       const trip = bookings.get(x.booking)?.trip
@@ -108,6 +113,12 @@ function report(s, wallet) {
     ...journal(s),
     closings,
     opening,
+    // Retained passenger cancellation fees belong to the office, once per cancelled seat.
+    cancellationFees: s.logs.flatMap((l) =>
+      (l.details?.cancelled || [])
+        .filter((x) => x.paid > x.refundTarget && local(l.at))
+        .map((x) => ({ date: local(l.at), amount: x.paid - x.refundTarget })),
+    ),
     balances: s.drivers.map((d) => ({ driver: d.id, ...wallet(s, d.id) })),
   }
 }

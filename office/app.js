@@ -101,6 +101,7 @@ const policies = [
   'Export reports',
   'Manage settings',
   'Manage staff',
+  'Manage expenses',
 ]
 const permissionKeys = [
   'driver',
@@ -119,6 +120,7 @@ const permissionKeys = [
   'export',
   'manageSettings',
   'manageStaff',
+  'expense',
 ]
 const defLayout = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const layoutFor = (rows) =>
@@ -2766,7 +2768,7 @@ function other(a, b, n) {
     case 'role': {
       const v = find(S.roles, n) || { name: '', access: [] }
       const checks = (arr, labels) =>
-        fields(...arr.map((k, i) => box('perm' + k, labels[i], v.access.includes(k))))
+        fields(...arr.map((k, i) => box('perm' + k, labels[i], v.id === 1 || v.access.includes(k))))
       return popup(
         t('Role permissions', 'လုပ်ပိုင်ခွင့်များ'),
         field('name', t('Role name', 'ရာထူး'), v.name) +
@@ -2793,6 +2795,7 @@ function other(a, b, n) {
               'အစီရင်ခံစာထုတ်ရန်',
               'ဆက်တင်ပြင်ရန်',
               'ဝန်ထမ်းစီမံရန်',
+              'အသုံးစရိတ် စီမံရန်',
             ]),
           ),
         n === 1
@@ -3075,6 +3078,7 @@ function driverLink(d) {
 }
 function officeAction(a, b) {
   if (live.busy) return
+  if (a.startsWith('expense')) return ExpenseUI.handle(a, b)
   if (a.startsWith('report')) return Reports.actionFor(a)
   if (a.startsWith('config')) return OfficeConfig.actConfig(a, b)
   officeMessage = ''

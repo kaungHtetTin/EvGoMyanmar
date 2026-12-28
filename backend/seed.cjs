@@ -33,6 +33,7 @@ const permissionKeys = [
   'export',
   'manageSettings',
   'manageStaff',
+  'expense',
 ]
 const layoutFor = (rows) =>
   rows.flatMap((n, i) => Array.from({ length: n }, (_, j) => String.fromCharCode(65 + i) + (j + 1)))
@@ -102,6 +103,7 @@ const access = {
   pay: 'send record transfer verify rejectSlip retrySlip',
   cash: 'cash saveCash',
   refund: 'refund saveRefund',
+  expense: 'saveExpenseCategory postExpense voidExpense',
   settle: 'settle settleYes closeDay',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',

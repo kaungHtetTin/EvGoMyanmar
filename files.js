@@ -7,6 +7,7 @@ const FileUI = (() => {
     driverPhoto: ['Driver photo', 'ယာဉ်မောင်းဓာတ်ပုံ'],
     passengerPhoto: ['Profile photo', 'အကောင့်ဓာတ်ပုံ'],
     vehicle: ['Vehicle photo', 'ကားဓာတ်ပုံ'],
+    voucher: ['Expense voucher','အသုံးစရိတ်ပြေစာ'],
     payment: ['Payment screenshot', 'ငွေလွှဲပြေစာ'],
   }
   const states = {
@@ -49,6 +50,7 @@ const FileUI = (() => {
   let scope, selected, filter, query, draft
   function describe(f) {
     const m = live.model
+    if(f.category==='voucher') return 'EXP-'+String(f.owner).padStart(6,'0')
     if (f.category === 'payment') {
       const s = m.slips.find((x) => x.id === f.owner)
       return s

@@ -17,6 +17,7 @@ const tables = {
   methods: [],
   logs: [],
   payouts: [],
+  expenses: [],
   issues: [],
   promos: [],
   announcements: [],
@@ -224,6 +225,7 @@ async function open(env = process.env, imported = null) {
         throw Error('Empty database. Set EVGO_SEED=clean, or import an existing workspace.')
       const state =
         imported?.state || (env.EVGO_SEED === 'demo' ? require('../tests/fixtures.cjs').seed() : seed())
+      state.expenses ??= []
       provisionLinks(state)
       if (imported) await imported.prepare(c, state)
       await save(c, null, state)

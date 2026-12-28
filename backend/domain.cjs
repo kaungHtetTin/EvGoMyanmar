@@ -874,6 +874,13 @@ function office(s, user, a, p) {
       s.announcements.unshift({ to: msg.to, text: text(msg.text, 500) })
       break
     }
+    case 'saveExpenseCategory':
+    case 'postExpense':
+    case 'voidExpense': {
+      const entry=require('./expenses.cjs').change(s,a,p,staff,check)
+      log(s,staff.name,entry.text,entry.details)
+      return entry.details.expense
+    }
     case 'closeDay': {
       const snapshot = Accounting.close(s, p, staff, check)
       return log(

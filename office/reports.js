@@ -5,12 +5,14 @@ const Reports = (() => {
     driver = 0,
     draft
   const ledger = () => S.accounting
-  const name = (id) => drv(id)?.name + ' #' + id
+  const name = (id) => (id ? drv(id)?.name + ' #' + id : '—')
   const include = (id) => !driver || driver === id
   const range = (date) => date >= start && date <= end
   const total = (rows, k) => rows.reduce((v, x) => v + x[k], 0)
   const types = () => ({
     book: t('Daily accounting', 'နေ့စဉ် ငွေစာရင်း'),
+    expenses: t('Office expenses', 'ရုံးအသုံးစရိတ်'),
+    profit: t('Monthly profit & loss', 'လစဉ်အမြတ်အရှုံး'),
     journal: t('Transactions', 'ငွေဝင်ထွက်'),
     bank: t('Receiving accounts', 'ငွေလက်ခံအကောင့်များ'),
     balances: t('Outstanding balances', 'ရှင်းရန်ကျန်ငွေ'),
@@ -26,7 +28,7 @@ const Reports = (() => {
     settlements: t('Settlements & cash-outs', 'ငွေရှင်းတမ်းနှင့် ထုတ်ငွေ'),
   })
   const byTrip = () => ['day', 'month', 'statement', 'route', 'vehicle', 'commission'].includes(kind)
-  const filterable = () => !['book', 'history', 'operations'].includes(kind)
+  const filterable = () => !['book', 'history', 'operations', 'expenses', 'profit'].includes(kind)
   const book = (from, to, base = ledger().opening) => {
     let opening = base,
       received = 0,
@@ -67,7 +69,9 @@ const Reports = (() => {
       : start + ' — ' + end
     const subtitle = caption + ' · MMK' + (driver && filterable() ? ' · ' + name(driver) : '')
     let note = ''
-    if (kind === 'book') {
+    if (kind === 'expenses' || kind === 'profit')
+      note = ExpenseUI.report({ kind, range, card, add, start, end })
+    else if (kind === 'book') {
       const b = book(start, end)
       ;[
         [opening, b.opening],
@@ -406,6 +410,8 @@ const Reports = (() => {
         : field('reportStart', t('From', 'မှ'), start, 'type="date"') +
           field('reportEnd', t('Through', 'အထိ'), end, 'type="date"') +
           secondary('reportToday', t('Today', 'ယနေ့'))) +
+      (kind === 'expenses' ? ExpenseUI.controls() : '') +
+      (kind === 'profit' ? secondary('reportMonth', t('This month', 'ယခုလ')) : '') +
       (filterable()
         ? select(
             'reportDriver',
@@ -427,7 +433,13 @@ const Reports = (() => {
           cards
             .map(
               ([label, n]) =>
-                '<div class="card"><small>' + label + '</small><strong>' + fmt(n) + '</strong></div>',
+                '<div class="card' +
+                (n < 0 ? ' reportNegative' : '') +
+                '"><small>' +
+                label +
+                '</small><strong>' +
+                fmt(n) +
+                '</strong></div>',
             )
             .join('') +
           '</div>'
@@ -439,7 +451,15 @@ const Reports = (() => {
             title,
             table(
               cols,
-              rows.map((r) => r.map((v) => (typeof v === 'number' ? fmt(v) : esc(v)))),
+              rows.map((r) =>
+                r.map((v, i) =>
+                  kind === 'expenses' && i === 1 && /^EXP-\d+$/.test(v)
+                    ? link('expenseView:' + Number(v.slice(4)), v)
+                    : typeof v === 'number'
+                      ? fmt(v)
+                      : esc(v),
+                ),
+              ),
               'statementTable',
             ),
             '<small>' + rows.length + '</small>',
@@ -450,7 +470,14 @@ const Reports = (() => {
     )
   }
   function change(o) {
-    if (o.id === 'reportKind') kind = o.value
+    if (o.id === 'expenseFilter') ExpenseUI.filter(o.value)
+    if (o.id === 'reportKind') {
+      kind = o.value
+      if (kind === 'profit') {
+        start = day().slice(0, 7) + '-01'
+        end = day()
+      }
+    }
     if (o.id === 'reportStart' && o.value) {
       start = o.value
       if (end < start) end = start
@@ -477,6 +504,11 @@ const Reports = (() => {
   }
   function actionFor(a) {
     if (!can('reports') || view !== 'reports') return denied()
+    if (a === 'reportMonth') {
+      start = day().slice(0, 7) + '-01'
+      end = day()
+      return render()
+    }
     if (a === 'reportToday') {
       start = end = day()
       return render()
@@ -532,5 +564,13 @@ const Reports = (() => {
   document.addEventListener('input', (e) => {
     if (['reportBase', 'reportCount'].includes(e.target.id)) preview()
   })
-  return { screen, change, actionFor }
+  return {
+    screen,
+    change,
+    actionFor,
+    reveal(date) {
+      if (!range(date)) start = end = date
+      render()
+    },
+  }
 })()

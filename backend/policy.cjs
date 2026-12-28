@@ -3,6 +3,7 @@ const { createHash } = require('node:crypto')
 const notifications = require('./notifications.cjs')
 const { roleOf, requireAccess, access, phone, email, name, check, revoke } = require('./auth.cjs')
 const { areas, permissionKeys } = require('./seed.cjs')
+const expenses = require('./expenses.cjs')
 const { project, command, wallet } = require('./domain.cjs')
 const { isDeepStrictEqual: equal } = require('node:util')
 const member = (s, u) => (u.kind === 'passenger' ? u : u.subject)
@@ -24,7 +25,12 @@ function model(state, u) {
   delete result.closings
   delete result.opening
   if (can('reports')) result.accounting = require('./accounting.cjs').report(state, wallet)
-  else result.logs = result.logs.filter((x) => x.action !== 'closeDay')
+  else {
+    delete result.expenses
+    delete result.expenseCategories
+    result.logs = result.logs.filter((x) => x.action !== 'closeDay' && !expenses.actions.includes(x.action))
+  }
+  if (can('reports')) result.expenseCategories = expenses.categories(state)
   if (role.id === 1) return result
   if (!can('staff')) {
     result.staff = data.staff.filter((x) => x.id === u.subject)
@@ -115,6 +121,7 @@ const source = {
   pay: 'payments',
   cash: 'payments',
   refund: 'payments',
+  expense: 'reports',
   settle: 'settlements',
   reopen: 'settlements',
   payout: 'settlements',
@@ -129,6 +136,10 @@ function guardOffice(s, u, a, p) {
     can = (k) => role.access.includes(k)
   const policy = Object.keys(actions).find((k) => actions[k].split(' ').includes(a))
   requireAccess(a !== 'resetYes')
+  if (policy === 'expense') {
+    requireAccess(can('reports') && (role.id === 1 || can('expense')))
+    return
+  }
   if (a === 'closeDay') requireAccess(can('reports'))
   if (['saveRole', 'deleteRole'].includes(a)) {
     requireAccess(role.id === 1)
@@ -249,8 +260,10 @@ async function changeFile(store, auth, u, revision, a, p) {
 async function prepareFiles(store, u, a, p) {
   const attachments = []
   const isOffice = u.kind === 'office'
-  if (isOffice && ['addDriver', 'saveCar', 'send'].includes(a))
+  if (isOffice && ['addDriver', 'saveCar', 'send', 'postExpense'].includes(a))
     guardOffice((await store.current()).state, u, a, p)
+  if (isOffice && a === 'postExpense' && p.attachments?.voucher)
+    return [['voucher', await files.normalize(p.attachments.voucher, 'voucher')]]
   if ((a === 'transfer' && u.kind === 'passenger') || (a === 'send' && isOffice)) {
     const src = isOffice ? p.slip?.image : p.proof
     check(src, 'Attach your payment screenshot.')
@@ -268,6 +281,11 @@ async function prepareFiles(store, u, a, p) {
 async function saveAttachments(c, s, old, u, a, p, attachments) {
   for (const [category, content] of attachments) {
     let item
+    if (category === 'voucher') {
+      check(a === 'postExpense' && s.expenses.length === old.expenses.length + 1, 'Invalid expense.')
+      await files.save(c, category, s.expenses.at(-1).id, content, u.id, 'Verified')
+      continue
+    }
     if (category === 'payment') {
       check(s.slips.length === old.slips.length + 1, 'Check payment details.')
       item = s.slips.at(-1)
@@ -363,6 +381,7 @@ const repeatable = new Set([
   'payOutPaid',
   'settleYes',
   'closeDay',
+  ...expenses.actions,
 ])
 function receipt(body, u, auth) {
   if (body.requestId === undefined || !repeatable.has(body.action)) return

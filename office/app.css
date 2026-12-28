@@ -1849,3 +1849,53 @@ dialog::backdrop {
     display: none !important;
   }
 }
+.expensePaper {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.expensePaper .receipt {
+  max-height: 45vh;
+  object-fit: contain;
+  width: 100%;
+}
+.expensePaper .line {
+  gap: 14px;
+}
+.expensePaper .line b {
+  text-align: right;
+  min-width: 0;
+}
+@media print {
+  body:has(dialog[open] .expensePaper) #app,
+  dialog:has(.expensePaper) :is(button, .dfoot, #error) {
+    display: none !important;
+  }
+  dialog[open]:has(.expensePaper) {
+    position: static;
+    display: block;
+    border: none;
+    box-shadow: none;
+    max-height: none;
+    overflow: visible;
+    width: 95%;
+    margin: auto;
+  }
+  dialog:has(.expensePaper) .dbody {
+    overflow: visible;
+    max-height: none;
+  }
+  dialog:has(.expensePaper)::backdrop {
+    background: white;
+  }
+  .expensePaper .receipt {
+    max-height: 72mm;
+  }
+}
+.reportCards .reportNegative {
+  border-color: #c14543;
+  background: #fff7f6;
+}
+.reportNegative strong {
+  color: #a62e2b;
+}

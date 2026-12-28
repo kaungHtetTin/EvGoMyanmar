@@ -12,6 +12,7 @@ const rules = {
   passengerPhoto: ['people', 'user'],
   vehicle: ['cars', 'car'],
   payment: ['payments', 'pay'],
+  voucher: ['reports', 'expense'],
 }
 const identity = (k) => ['licence', 'nrc', 'nrcBack'].includes(k)
 const summary =
@@ -23,12 +24,14 @@ function fail(status, message) {
 }
 function validOwner(state, category, owner) {
   if (!Number.isSafeInteger(owner) || owner <= 0 || !Object.hasOwn(rules, category)) return false
+  if (category === 'voucher') return state.expenses?.some(x=>x.id===owner)
   if (category === 'passengerPhoto') return true
   const rows = category === 'payment' ? state.slips : category === 'vehicle' ? state.cars : state.drivers
   return rows.some((x) => x.id === owner)
 }
 function allowed(state, u, category, owner, write = false) {
   if (!validOwner(state, category, owner)) return false
+  if (category === 'voucher') return !write && u.kind==='office' && roleOf(state,u)?.access.includes('reports')
   if (u.kind === 'office') {
     const permissions = roleOf(state, u)?.access || []
     const [screen, action] = rules[category]
@@ -103,7 +106,7 @@ async function save(c, category, owner, content, account, status = 'Pending') {
   cipher.setAAD(aad(id, category, owner))
   const encrypted = Buffer.concat([cipher.update(content), cipher.final()])
   // An edit supersedes one slot. The surrounding transaction restores it on failure.
-  if (category !== 'payment')
+  if (category !== 'payment' && category !== 'voucher')
     await c.execute('DELETE FROM evgo_files WHERE category=? AND owner_id=?', [category, owner])
   await c.execute(
     'INSERT INTO evgo_files(file_id,category,owner_id,uploader,created_ms,byte_count,review_status,iv,auth_tag,ciphertext) VALUES(?,?,?,?,?,?,?,?,?,?)',
