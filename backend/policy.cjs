@@ -3,7 +3,7 @@ const { createHash } = require('node:crypto')
 const notifications = require('./notifications.cjs')
 const { roleOf, requireAccess, access, phone, email, name, check, revoke } = require('./auth.cjs')
 const { areas, permissionKeys } = require('./seed.cjs')
-const { project, command } = require('./domain.cjs')
+const { project, command, wallet } = require('./domain.cjs')
 const { isDeepStrictEqual: equal } = require('node:util')
 const member = (s, u) => (u.kind === 'passenger' ? u : u.subject)
 function model(state, u) {
@@ -21,6 +21,10 @@ function model(state, u) {
   const role = roleOf(state, u)
   const can = (...permissions) => permissions.some((k) => role.access.includes(k))
   const result = { ...data, actor: u.subject }
+  delete result.closings
+  delete result.opening
+  if (can('reports')) result.accounting = require('./accounting.cjs').report(state, wallet)
+  else result.logs = result.logs.filter((x) => x.action !== 'closeDay')
   if (role.id === 1) return result
   if (!can('staff')) {
     result.staff = data.staff.filter((x) => x.id === u.subject)
@@ -58,6 +62,7 @@ function model(state, u) {
         price: r.price,
         discount: r.discount,
         extra: r.extra,
+        parcelCount: r.parcelCount,
         paid: r.paid,
         cash: r.cash,
         cashDriver: r.cashDriver,
@@ -124,6 +129,7 @@ function guardOffice(s, u, a, p) {
     can = (k) => role.access.includes(k)
   const policy = Object.keys(actions).find((k) => actions[k].split(' ').includes(a))
   requireAccess(a !== 'resetYes')
+  if (a === 'closeDay') requireAccess(can('reports'))
   if (['saveRole', 'deleteRole'].includes(a)) {
     requireAccess(role.id === 1)
     const roles = p.changes.roles
@@ -207,10 +213,9 @@ async function changeFile(store, auth, u, revision, a, p) {
         return notifications.record(c, old, s, a, file)
       }
       if (category === 'passengerPhoto') {
-        const [[person]] = await c.execute(
-          "SELECT id FROM evgo_accounts WHERE kind='passenger' AND id=?",
-          [owner],
-        )
+        const [[person]] = await c.execute("SELECT id FROM evgo_accounts WHERE kind='passenger' AND id=?", [
+          owner,
+        ])
         check(person, 'Passenger not found.')
       }
       if (files.identity(category)) {
@@ -357,6 +362,7 @@ const repeatable = new Set([
   'request',
   'payOutPaid',
   'settleYes',
+  'closeDay',
 ])
 function receipt(body, u, auth) {
   if (body.requestId === undefined || !repeatable.has(body.action)) return
@@ -386,8 +392,7 @@ async function apply(store, auth, u, body) {
   if (['uploadFile', 'reviewFile'].includes(a)) return changeFile(store, auth, u, body.revision, a, p)
   const request = receipt(body, u, auth)
   const reserve =
-    (u.kind === 'passenger' && a === 'book') ||
-    (u.kind === 'office' && a === 'saveBooking' && !p.item?.id)
+    (u.kind === 'passenger' && a === 'book') || (u.kind === 'office' && a === 'saveBooking' && !p.item?.id)
   const timed = ['publish', 'reassign', 'submit', 'accept', 'saveBooking', 'goPick'].includes(a)
   const attachments = await prepareFiles(store, u, a, p)
   return store.change(
@@ -417,6 +422,12 @@ async function apply(store, auth, u, body) {
       }
       if (['reassign', 'publish'].includes(a)) p.scheduleRevision = revision + 1
       const result = command(s, u.kind, member(s, u), a, p)
+      if (a === 'saveCash') {
+        const { booking, seat } = s.logs[0].details
+        s.logs[0].collector = s.bookings
+          .find((b) => b.id === booking)
+          .riders.find((r) => r.seat === seat).cashDriver
+      }
       if (u.kind === 'driver' && ['goPick', 'gps'].includes(a))
         return { session: s.trips.find((t) => t.id === p.trip).gpsSession }
       return result

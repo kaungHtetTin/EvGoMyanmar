@@ -222,6 +222,7 @@ const live = {
         'request',
         'payOutPaid',
         'settleYes',
+        'closeDay',
       ].includes(action)
       const requestId = protectedAction
         ? Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(

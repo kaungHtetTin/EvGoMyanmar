@@ -102,7 +102,7 @@ const access = {
   pay: 'send record transfer verify rejectSlip retrySlip',
   cash: 'cash saveCash',
   refund: 'refund saveRefund',
-  settle: 'settle settleYes',
+  settle: 'settle settleYes closeDay',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',
   user: 'changeUser',

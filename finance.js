@@ -12,6 +12,20 @@ const Finance = (() => {
     }
     return { cash, otherCash, office: transfers + otherCash }
   }
+  // Discount the seat first. Only receipts above the discounted fare fund extras.
+  function split(rows) {
+    let parcel = 0,
+      extra = 0,
+      seat = 0
+    for (const r of rows) {
+      const amount = r.paid + r.cash
+      const fare = Math.min(amount, Math.max(0, r.price - (r.discount || 0)))
+      seat += fare
+      if (r.parcelCount) parcel += amount - fare
+      else extra += amount - fare
+    }
+    return { seat, parcel, extra }
+  }
   function wallet(outstanding, payouts, recoveries = []) {
     const open = recoveries.filter((x) => !x.batch && x.due > 0)
     const ready = open.filter((x) => !x.waiting)
@@ -53,12 +67,11 @@ const Finance = (() => {
     const advanceIds = apply ? wallet.advanceIds : []
     const { recoveryAmount = 0, recoveryTrips = [] } = wallet
     const amount = delta - paid - recoveryAmount
-    const blocked =
-      (wallet.pending + wallet.approved > 0 && wallet.free < amount) || (!apply && delta > 0)
+    const blocked = (wallet.pending + wallet.approved > 0 && wallet.free < amount) || (!apply && delta > 0)
     return { net, prior, paid, advanceIds, amount, blocked, recoveryTrips, recoveryAmount }
   }
   const target = (r) => r.refundTarget ?? r.paid + r.cash
   const remaining = (r) => Math.max(0, target(r) - (r.refund || 0))
-  return { collections, wallet, settlement, target, remaining }
+  return { collections, split, wallet, settlement, target, remaining }
 })()
 if (typeof module !== 'undefined') module.exports = Finance

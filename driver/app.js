@@ -927,7 +927,9 @@ function rate() {
 }
 const settlementLabel = (d) =>
   d.batch ? tag(t('Settled', 'ရှင်းပြီး')) : tag(t('Unsettled', 'ရှင်းရန်ကျန်'), 'wait')
+let earnStart, earnEnd
 function ranges() {
+  if (range === 4) return completed().filter((d) => d.date >= earnStart && d.date <= earnEnd)
   return completed().filter(
     (d) =>
       [d.finished === day(), d.finished >= day(-6), d.finished.startsWith(day().slice(0, 7)), true][range],
@@ -978,11 +980,22 @@ function cashHistory() {
 function earn() {
   const list = ranges(),
     net = S.wallet.net
-  const ledgers = completed().filter((d) => (finTab ? d.batch : !d.batch))
+  const split = Finance.split(list.flatMap((d) => d.riders))
+  const ledgers = (range === 4 ? list : completed()).filter((d) => (finTab ? d.batch : !d.batch))
   return page(
     t('Earnings', 'ဝင်ငွေ'),
     'home',
-    seg('range', t(['Today', '7 days', 'Month', 'All'], ['ယနေ့', '၇ ရက်', 'ယခုလ', 'အားလုံး']), range) +
+    seg(
+      'range',
+      t(['Today', '7 days', 'Month', 'All', 'Dates'], ['ယနေ့', '၇ ရက်', 'ယခုလ', 'အားလုံး', 'ရက်ရွေး']),
+      range,
+    ) +
+      (range === 4
+        ? '<div class="split">' +
+          field('earnStart', t('Departure from', 'စထွက်ရက်မှ'), earnStart, 'type="date"') +
+          field('earnEnd', t('Through', 'အထိ'), earnEnd, 'type="date"') +
+          '</div>'
+        : '') +
       card(
         '<div><small>' +
           t('Net earnings', 'အသားတင်ဝင်ငွေ') +
@@ -994,6 +1007,9 @@ function earn() {
           '</h1></div>' +
           rule +
           line(t('Total received', 'စုစုပေါင်းရငွေ'), money(sum(list, (d) => accounts(d).revenue))) +
+          line(t('Seats', 'ထိုင်ခုံ'), money(split.seat)) +
+          line(t('Parcels', 'ပါဆယ်'), money(split.parcel)) +
+          (split.extra ? line(t('Other extras', 'အပိုကြေး'), money(split.extra)) : '') +
           line(t('Commission', 'ကော်မရှင်'), money(sum(list, (d) => accounts(d).fee))) +
           line(
             t('Office received', 'ရုံးလက်ခံငွေ'),
@@ -1567,6 +1583,8 @@ function act(a, b) {
       tripTab = n
       break
     case 'range':
+      earnStart ??= day(-29)
+      earnEnd ??= day()
       range = n
       break
     case 'finTab':
@@ -1624,6 +1642,18 @@ document.addEventListener('click', (e) => {
   if (e.target === dlg) return dlg.close()
   const el = e.target.closest('[data-act]')
   if (el) act(...el.dataset.act.split(':'))
+})
+document.addEventListener('change', ({ target: o }) => {
+  if (!['earnStart', 'earnEnd'].includes(o.id)) return
+  if (o.value && o.id === 'earnStart') {
+    earnStart = o.value
+    if (earnStart > earnEnd) earnEnd = earnStart
+  }
+  if (o.value && o.id === 'earnEnd') {
+    earnEnd = o.value
+    if (earnEnd < earnStart) earnStart = earnEnd
+  }
+  render()
 })
 document.addEventListener('input', ({ target: o }) => {
   if (view === 'create' && ['from', 'to', 'time', 'date', 'repeat', 'durationMinutes'].includes(o.id)) {

@@ -52,6 +52,7 @@ with tempfile.TemporaryDirectory() as tmp, workspace() as env, workspace() as ta
             assert 'p95' in tab.inner_text('dialog')
             tab.goto(o.base+'/auth/?role=passenger')
             tab.click('[data-recovery]')
+            tab.wait_for_selector('dialog[open] [data-close]')
             assert '24' in tab.inner_text('dialog')
             browser.close()
         def hit(i):

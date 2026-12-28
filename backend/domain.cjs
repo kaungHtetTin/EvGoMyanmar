@@ -3,6 +3,7 @@ const { recoveries, returnedByDriver } = require('./recovery.cjs')
 const Contact = require('../contact.js')
 const documents = require('./documents.cjs')
 const Schedule = require('../schedule.js')
+const Accounting = require('./accounting.cjs')
 const Business = require('../business.js')
 const config = require('./business.cjs')
 const business = (s) => s.business || Business.defaults()
@@ -873,6 +874,15 @@ function office(s, user, a, p) {
       s.announcements.unshift({ to: msg.to, text: text(msg.text, 500) })
       break
     }
+    case 'closeDay': {
+      const snapshot = Accounting.close(s, p, staff, check)
+      return log(
+        s,
+        staff.name,
+        'Daily close · ' + snapshot.date + ' · ' + snapshot.counted + ' MMK · Δ ' + snapshot.variance,
+        snapshot,
+      )
+    }
     case 'saveBusiness': {
       s.business = config.normalize(p.business, s)
       return log(
@@ -1192,6 +1202,13 @@ function office(s, user, a, p) {
           'Confirm the provider, receiving account and amount against the bank statement.',
         )
         slip.verifiedAt = new Date().toISOString()
+        slip.receivedDate = p.receivedDate ?? day()
+        const closed = s.closings?.at(-1)?.date
+        check(
+          Accounting.validDate(slip.receivedDate) &&
+            (!closed || slip.receivedDate > closed || slip.receivedDate === day()),
+          'Choose an open payment date or post today.',
+        )
         slip.reference = reference(p)
         slip.referenceKey = canonical(slip.method) + '|' + canonical(slip.reference)
         allocate(s, booking)
@@ -1536,4 +1553,4 @@ function command(s, role, user, a, p) {
   validate(s)
   return result
 }
-module.exports = { project, command, seed, balance, provisionLinks }
+module.exports = { wallet, project, command, seed, balance, provisionLinks }

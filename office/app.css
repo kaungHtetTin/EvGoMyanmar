@@ -1732,3 +1732,120 @@ dialog::backdrop {
 .configTabs .on:hover {
   color: white;
 }
+.reportBody {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.reportBody .heading,
+.reportBody .panel,
+.reportBody .hint {
+  margin: 0;
+}
+.reportTools,
+.reportCards {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.reportTools label {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+.reportTools label:first-child {
+  flex-grow: 1.6;
+}
+.reportTools select,
+.reportTools input {
+  width: 100%;
+  min-width: 0;
+}
+.reportCards .card {
+  flex: 1 1 128px;
+  padding: 12px 14px;
+  border-top: 2px solid #12826d;
+}
+.reportCards strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.statementTable td {
+  font-variant-numeric: tabular-nums;
+}
+.statementTable td:not(:first-child),
+.statementTable th:not(:first-child) {
+  text-align: right;
+}
+.reportBody .scroll {
+  overflow: auto;
+}
+@media (max-width: 720px) {
+  .reportTools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reportTools label:first-child {
+    grid-column: 1/-1;
+  }
+  .reportCards .card {
+    padding: 8px 10px;
+  }
+  .reportCards strong {
+    font-size: 15px;
+  }
+  .statementTable td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  body:has(.reportBody) :is(.syncbar, .reportTools, .actions, header, aside, #toast) {
+    display: none !important;
+  }
+  body:has(.reportBody) :is(main, .work, .reportBody, .panel, .scroll, #app) {
+    display: block !important;
+    overflow: visible !important;
+    max-width: none !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .reportBody .panel {
+    margin-top: 10pt !important;
+  }
+  .reportBody .statementTable {
+    display: table !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .statementTable thead {
+    display: table-header-group !important;
+  }
+  .statementTable tbody {
+    display: table-row-group !important;
+  }
+  .statementTable tr {
+    display: table-row !important;
+  }
+  .statementTable :is(th, td) {
+    display: table-cell !important;
+    font-size: 8pt !important;
+    padding: 4pt !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    max-width: 35mm;
+  }
+  .statementTable td:before {
+    display: none !important;
+  }
+}

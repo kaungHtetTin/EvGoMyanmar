@@ -1079,87 +1079,8 @@ function settlements() {
     body
   )
 }
-function allReports() {
-  const dates = [
-    ...new Set(S.trips.filter((d) => ['Active', 'Completed'].includes(d.status)).map((d) => d.date)),
-  ]
-    .sort()
-    .reverse()
-  return dates.map((date) => {
-    const list = S.trips
-      .filter((d) => d.date === date && ['Active', 'Completed'].includes(d.status))
-      .map(account)
-    return { date, trips: list.length, gross: sum(list, (v) => v.gross), fee: sum(list, (v) => v.fee) }
-  })
-}
 function reports() {
-  const data = allReports()
-  return (
-    listHeader(
-      title(view),
-      t('Daily and monthly financial reports', 'နေ့အလိုက်၊ လအလိုက် ငွေစာရင်း'),
-      actrow(
-        secondary('print', t('Print / PDF', 'ပုံနှိပ်ရန်')),
-        action('export', t('Export CSV', 'CSV ထုတ်ရန်'), 'download'),
-      ),
-    ) +
-    panel(
-      t('Operations', 'လုပ်ငန်း'),
-      `<div class="summary">${[
-        S.drivers.length,
-        passengers().length,
-        completed().length,
-        S.trips.filter((v) => v.status === 'Cancelled').length,
-        S.trips.filter((v) => v.status === 'Active').length,
-        sum(
-          S.payouts.filter((p) => ['Pending', 'Approved'].includes(p.status)),
-          (p) => p.amount,
-        ),
-      ]
-        .map((x, i) =>
-          sub(
-            fmt(x),
-            t(
-              ['Drivers', 'Passengers', 'Completed', 'Cancelled', 'Active trips', 'Pending payouts'],
-              ['ယာဉ်မောင်း', 'ခရီးသည်', 'ပြီးဆုံး', 'ပယ်ဖျက်', 'ပြေးဆွဲဆဲ', 'ငွေထုတ်ရန်'],
-            )[i],
-          ),
-        )
-        .join('')}</div>`,
-    ) +
-    panel(
-      t('Trip revenue · MMK', 'ခရီးစဉ်ရငွေ'),
-      table(
-        t(
-          ['Date', 'Trips', 'Gross', 'Commission', 'Net earnings'],
-          ['နေ့', 'ခရီး', 'ရငွေ', 'ကော်မရှင်', 'ယာဉ်မောင်းဝင်ငွေ'],
-        ),
-        reportRows(data),
-      ),
-      select(
-        'group',
-        '',
-        [
-          ['day', t('Daily', 'နေ့အလိုက်')],
-          ['month', t('Monthly', 'လအလိုက်')],
-        ],
-        group,
-      ),
-    )
-  )
-}
-let group = 'day'
-function reportRows(data) {
-  if (group === 'month') {
-    const result = {}
-    data.forEach((d) => {
-      const m = d.date.slice(0, 7)
-      const acc = (result[m] ||= { date: m, gross: 0, fee: 0, trips: 0 })
-      ;['gross', 'trips', 'fee'].forEach((k) => (acc[k] += d[k]))
-    })
-    data = Object.values(result)
-  }
-  return data.map((d) => [d.date, d.trips, fmt(d.gross), fmt(d.fee), fmt(d.gross - d.fee)])
+  return Reports.screen()
 }
 function settings() {
   const section = OfficeConfig.content()
@@ -1960,7 +1881,13 @@ function slip(s) {
         ? '<a target="_blank" rel="noopener" href="' + esc(s.image) + '">' + pic(s.image) + '</a>'
         : info(t('No screenshot attached', 'ပြေစာပုံ မရှိပါ'))) +
       (s.image && s.status === 'Pending'
-        ? field('reference', t('Bank transaction ID', 'ဘဏ်ငွေလွှဲအမှတ်')) +
+        ? field(
+            'receivedDate',
+            t('Received on · Myanmar', 'ငွေရသည့်ရက်'),
+            day(),
+            'type="date" max="' + day() + '"',
+          ) +
+          field('reference', t('Bank transaction ID', 'ဘဏ်ငွေလွှဲအမှတ်')) +
           box(
             'matched',
             t(
@@ -2566,6 +2493,7 @@ function act(a, b) {
           account,
           amount: s.amount,
           matched: !!$('#matched')?.checked,
+          receivedDate: value('receivedDate') || undefined,
           reason: value('rejectReason'),
           reference: value('reference'),
         },
@@ -3006,19 +2934,6 @@ function other(a, b, n) {
       if (!value('msg') || value('msg').length > 500) return flash('Enter a message up to 500 characters')
       S.announcements.unshift({ to: value('audience'), text: value('msg') })
       return finish(t('Announcement sent', 'ကြေညာချက် ပို့ပြီးပါပြီ'))
-    case 'export': {
-      const content = [
-        ['Date', 'Trips', 'Revenue', 'Commission', 'Driver earnings'],
-        ...reportRows(allReports()),
-      ]
-        .map((v) => v.map((x) => String(x).replaceAll(',', '')).join(','))
-        .join('\r\n')
-      const a = document.createElement('a')
-      a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(content)
-      a.download = 'EVGO-' + group + '.csv'
-      a.click()
-      return
-    }
     case 'print':
       return window.print()
   }
@@ -3035,6 +2950,7 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('change', (e) => {
   const o = e.target
+  if (o.closest('.reportTools')) return Reports.change(o)
   if (o.closest('.file-panel')) return
   if (o.type === 'file') {
     delete files[o.id]
@@ -3063,9 +2979,6 @@ document.addEventListener('change', (e) => {
       case 'filter':
         filter = o.value
         limit = 20
-        break
-      case 'group':
-        group = o.value
         break
       case 'period':
         period = +o.value
@@ -3162,6 +3075,7 @@ function driverLink(d) {
 }
 function officeAction(a, b) {
   if (live.busy) return
+  if (a.startsWith('report')) return Reports.actionFor(a)
   if (a.startsWith('config')) return OfficeConfig.actConfig(a, b)
   officeMessage = ''
   const p = { ref: b }
