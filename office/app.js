@@ -195,8 +195,8 @@ const dataSeat = (seat, price) => ({
 const fare = (r) => r.price + r.extra - r.discount
 const living = (b) => b.riders.filter((r) => !r.canceled)
 const remain = (r) => fare(r) - r.paid - r.cash
-const due = (b) => sum(living(b), remain)
-const total = (b) => sum(living(b), fare)
+const due = (b) => sum(b.riders.filter(Finance.billable), remain)
+const total = (b) => sum(b.riders.filter(Finance.billable), fare)
 let S
 let view = 'overview',
   filter = '',
@@ -329,7 +329,14 @@ const badge = (s) =>
           ? 'blue'
           : '',
   )
-const paid = (b) => (due(b) === 0 ? 'Paid' : due(b) < total(b) ? 'Partial' : 'Unpaid')
+const paid = (b) =>
+  living(b).length && !b.riders.some(Finance.billable)
+    ? t('No-show', 'မလာပါ')
+    : due(b) === 0
+      ? 'Paid'
+      : due(b) < total(b)
+        ? 'Partial'
+        : 'Unpaid'
 const action = (a, l, i = 'plus', c = 'btn') => btn(a, ic(i, 16) + l, c)
 const secondary = (a, v) => btn(a, v, 'btn secondary')
 const danger = (a, v) => btn(a, v, 'btn danger')
@@ -774,7 +781,7 @@ function payments() {
   const refunds = S.bookings
     .flatMap((b) =>
       (b.fareCredit ? [...b.riders, b.fareCredit] : b.riders)
-        .filter((r) => r.canceled && r.paid + r.cash > 0)
+        .filter((r) => (r.canceled || r.noShow) && r.paid + r.cash > 0)
         .map((r) => ({ ...r, b })),
     )
     .reverse()
@@ -829,8 +836,12 @@ function payments() {
               sub(esc(r.name), code('BK', r.b.id) + ' · ' + r.seat),
               esc(drv(r.cashDriver ?? trip(r.b.trip).driver).name),
               money(r.cash),
-              r.canceled ? badge('Cancelled') : money(remain(r)),
-              r.canceled ? '—' : link('cash:' + r.b.id + '-' + r.seat, t('View / correct', 'စစ်ရန်')),
+              r.canceled
+                ? badge('Cancelled')
+                : r.state === 'absent'
+                  ? tag(t('No-show', 'မလာပါ'))
+                  : money(remain(r)),
+              !Finance.billable(r) ? '—' : link('cash:' + r.b.id + '-' + r.seat, t('View / correct', 'စစ်ရန်')),
             ]),
           ),
       ),
@@ -846,7 +857,7 @@ function payments() {
             ),
             list.map((r) => [
               sub(esc(r.name), code('BK', r.b.id)),
-              r.seat,
+              r.noShow ? sub(r.seat, t('No-show', 'မလာပါ')) : r.seat,
               money(r.cash + r.paid),
               money(Finance.target(r)),
               money(r.refund || 0),
@@ -1008,7 +1019,10 @@ function settlements() {
                 const a = account(d)
                 return [
                   `<input type="checkbox" aria-label="Trip ${d.id}" data-trip="${d.id}" ${chosen.includes(d.id) ? 'checked' : ''}>`,
-                  sub(path(d), date(d.date) + ' · #' + d.id),
+                  sub(path(d), date(d.date) + ' · #' + d.id) +
+                    (db(d).some(Finance.holdsSettlement)
+                      ? tag(t('No-show review', 'ပျက်ကွက်ငွေ စစ်ရန်'), 'wait')
+                      : ''),
                   a.remaining ? sub(fmt(a.gross), t('Due ', 'ကျန်ငွေ ') + fmt(a.remaining)) : fmt(a.gross),
                   sub(fmt(a.fee), d.rate + '%'),
                   fmt(a.cash),
@@ -1778,7 +1792,11 @@ function showBook(b) {
       card(
         row(
           sub(r.seat + ' · ' + esc(r.name), telephone(r.phone)),
-          r.canceled ? badge('Cancelled') : tag(money(fare(r))),
+          r.canceled
+            ? badge('Cancelled')
+            : r.state === 'absent'
+              ? tag(t('No-show', 'မလာပါ'))
+              : tag(money(fare(r))),
         ) +
           `<small>${esc(r.pickup)} → ${esc(r.drop)} ${esc(r.note || '')}</small>` +
           line(
@@ -1788,8 +1806,9 @@ function showBook(b) {
           ) +
           (r.state ? line(t('Passenger status', 'ခရီးသည်အခြေအနေ'), esc(r.state)) : '') +
           line(t('Office / Cash', 'ရုံး / ငွေသား'), fmt(r.paid) + ' / ' + fmt(r.cash)) +
-          (r.canceled
-            ? Finance.remaining(r)
+          (r.noShowFee ? line(t('No-show deduction', 'ပျက်ကွက်ခ ဖြတ်ငွေ'), money(r.noShowFee)) : '') +
+          (r.canceled || r.state === 'absent'
+            ? (r.canceled || r.noShow) && Finance.remaining(r)
               ? link('refund:' + b.id + '-' + r.seat, t('Process refund', 'ပြန်အမ်းရန်'))
               : ''
             : actrow(
@@ -1822,11 +1841,17 @@ function showBook(b) {
       (scheduleIssue(d) ? info(scheduleIssue(d)) : '') +
       line(t('Booked by', 'ဝယ်ပေးသူ'), esc(b.owner) + ' · ' + telephone(b.phone)) +
       line(t('Trip', 'ခရီးစဉ်'), code('TR', d.id) + ' · ' + d.date + ' · ' + d.time) +
+      (editable && Finance.reviewNoShow(b)
+        ? info(t('Review the old no-show payment before settlement.', 'ငွေမရှင်းမီ မလာသူ၏ ငွေစာရင်း စစ်ပါ။')) +
+          (can('refund') && can('payments')
+            ? secondary('reviewNoShow:' + b.id, t('Reconcile no-show', 'ပျက်ကွက်ငွေ စစ်ရန်'))
+            : '')
+        : '') +
       row(sub(money(total(b)), t('Total fare', 'ကျသင့်ငွေ')), sub(money(due(b)), t('Outstanding', 'ကျန်ငွေ'))) +
       (editable
         ? row(
             badge(paid(b)),
-            !holdReason(drv(d.driver)) && due(b) > pendingAmount(b) && can('pay')
+            !Finance.reviewNoShow(b) && !holdReason(drv(d.driver)) && due(b) > pendingAmount(b) && can('pay')
               ? link('transfer:' + b.id, t('Record transfer', 'ငွေလွှဲထည့်ရန်'))
               : '',
           )
@@ -1882,6 +1907,20 @@ function slip(s) {
     code('PAY', s.id),
     row(sub(esc(b.owner), code('BK', b.id)), badge(s.status)) +
       line(esc(s.method), money(s.amount)) +
+      (s.status === 'Pending' && b.riders.some((r) => r.noShow)
+        ? Finance.proofParts(b, s)
+            .map((x) =>
+              line(
+                esc(x.seat) +
+                  ' · ' +
+                  (b.riders.some((r) => r.seat === x.seat && (r.noShow || r.canceled))
+                    ? t('Refund after verification', 'စစ်ပြီးလျှင် အမ်းရန်')
+                    : t('Fare', 'ခရီးစရိတ်')),
+                money(x.amount),
+              ),
+            )
+            .join('')
+        : '') +
       (s.cancelReview && s.status !== 'Rejected'
         ? info(
             t('Cancelled seats · Refund after bank verification', 'ပယ်ဖျက်ခုံ · ငွေဝင်စစ်ပြီးမှပြန်အမ်းရန်') +
@@ -2098,7 +2137,7 @@ const access = {
   book: 'newBook editBook saveBooking accept rejectBook cancelSeat cancelYes',
   pay: 'send record transfer verify rejectSlip retrySlip',
   cash: 'cash saveCash',
-  refund: 'refund saveRefund',
+  refund: 'refund saveRefund feeForm noShowFee reconcileNoShow reviewNoShow',
   settle: 'settle settleYes',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',
@@ -2565,12 +2604,66 @@ function act(a, b) {
       return commitFinance(a, b, { amount: number('amt'), reason: value('reason') }, () =>
         showBook(book(ref)),
       )
+    case 'reviewNoShow':
+      return popup(
+        t('Reconcile no-show', 'ပျက်ကွက်ငွေ စစ်ရန်'),
+        info(
+          t(
+            'Apply verified transfers to outstanding riders in this booking. Any excess becomes refundable. Cash stays with its collector.',
+            'ကြိုလွှဲငွေကို လိုက်ပါသူများ၏ ကျန်ငွေတွင် သုံးပြီး ပိုငွေကို ပြန်အမ်းရန် ထားပါမည်။ ငွေသားစာရင်း မပြောင်းပါ။',
+          ),
+        ),
+        btn('reconcileNoShow:' + b, t('Confirm', 'အတည်ပြုမည်')),
+      )
+    case 'reconcileNoShow':
+      return commitFinance(a, b, {}, () => showBook(book(b)))
+    case 'feeForm':
+      return popup(
+        t('No-show deduction', 'ပျက်ကွက်ခ ဖြတ်ငွေ'),
+        info(
+          t(
+            'Optional, once only. This reduces the refund and records office income.',
+            'မူဝါဒအရသာ တစ်ကြိမ် ဖြတ်နိုင်ပါသည်။ အမ်းငွေလျော့ပြီး ရုံးဝင်ငွေ ဖြစ်ပါမည်။',
+          ),
+        ) +
+          line(t('Refund due', 'ပြန်အမ်းရန်'), money(Finance.remaining(r))) +
+          num('feeAmount', t('Deduct · MMK', 'ဖြတ်ငွေ · ကျပ်'), 0) +
+          field('feeReason', t('Policy reason', 'ဖြတ်ရသည့်အကြောင်းရင်း')),
+        actrow(
+          secondary('refund:' + b, t('Back', 'နောက်သို့')),
+          btn('noShowFee:' + b, t('Confirm deduction', 'ဖြတ်ငွေ အတည်ပြုမည်')),
+        ),
+      )
+    case 'noShowFee':
+      if (
+        !valid(number('feeAmount')) ||
+        !number('feeAmount') ||
+        number('feeAmount') > Finance.remaining(r) ||
+        !value('feeReason')
+      )
+        return flash(t('Check the amount and reason', 'ငွေပမာဏနှင့် အကြောင်းရင်း စစ်ပါ'))
+      return commitFinance(a, b, { amount: number('feeAmount'), reason: value('feeReason') }, () =>
+        act('refund', b),
+      )
     case 'refund': {
       const left = Finance.remaining(r)
+      const noShow = r.noShow && !r.canceled
+      if (noShow && (trip(item.trip).status !== 'Completed' || pendingAmount(item)))
+        return flash(
+          t('Complete the trip and review all transfers first.', 'ခရီးပြီးဆုံးပြီး ငွေလွှဲအားလုံး စစ်ဆေးပြီးမှ အမ်းနိုင်ပါသည်။'),
+        )
       return popup(
         t('Manual refund', 'ငွေပြန်အမ်းရန်'),
         sub(esc(r.name), seat + ' · ' + esc(r.cancelSource || 'Legacy')) +
           info(esc(r.cancelReason || t('Check prior payments before refunding.', 'အရင်အမ်းပြီးငွေကို အရင်စစ်ပါ။'))) +
+          (noShow
+            ? line(t('Excess payment', 'ပိုငွေ'), money(r.paid + r.cash)) +
+              (r.noShowFee
+                ? line(t('No-show deduction', 'ပျက်ကွက်ခ ဖြတ်ငွေ'), money(r.noShowFee))
+                : !r.refund && left
+                  ? secondary('feeForm:' + b, t('Apply policy deduction', 'မူဝါဒအရ ဖြတ်မည်'))
+                  : '')
+            : '') +
           line(t('Refund due', 'ပြန်အမ်းရန်'), money(Finance.target(r))) +
           line(t('Refunded', 'အမ်းပြီး'), money(r.refund || 0)) +
           (r.refunds || [])
@@ -2658,6 +2751,13 @@ function other(a, b, n) {
     case 'settle': {
       const plan = planFor(selected)
       if (!selected.length && !plan.recoveryAmount) return
+      if (selected.some((d) => db(d).some(Finance.holdsSettlement)))
+        return flash(
+          t(
+            'Resolve no-show payments in Bookings or Payments → Refunds first.',
+            'မလာသူ၏ ငွေစာရင်းနှင့် ပြန်အမ်းငွေကို အရင်ရှင်းပါ။',
+          ),
+        )
       if (selected.some((d) => account(d).remaining || db(d).some((b) => pendingAmount(b))))
         return flash(t('Clear passenger balances and review transfers first.', 'ခရီးသည်ကျန်ငွေနှင့် ငွေလွှဲမှတ်တမ်း စစ်ပါ။'))
       if (plan.blocked)

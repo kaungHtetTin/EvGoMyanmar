@@ -32,6 +32,7 @@ const Inbox = (() => {
     tripApproved: ['Trip approved', 'ခရီးစဉ် အတည်ပြုပြီးပါပြီ'],
     tripScheduled: ['Trip scheduled', 'ခရီးစဉ်အသစ် တင်ပြီးပါပြီ'],
     reviewCancelledPayment: ['Cancelled seat · Transfer still under review', 'ခုံပယ်ဖျက်ပြီး · ငွေလွှဲစစ်ဆေးဆဲ'],
+    noShowFee: ['No-show deduction recorded', 'ပျက်ကွက်ခ ဖြတ်ငွေ မှတ်တမ်းတင်ပြီး'],
     refundDue: ['Refund due', 'ငွေပြန်အမ်းရန်ရှိသည်'],
     tripHeld: ['Trip paused · Contact Office', 'ခရီးစဉ်ခေတ္တရပ်ထားသည် · ရုံးသို့ဆက်သွယ်ပါ'],
     tripResumed: ['Driver cleared · Trip resumed', 'ခရီးစဉ် ပြန်စနိုင်ပါပြီ'],

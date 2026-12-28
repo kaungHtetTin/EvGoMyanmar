@@ -23,10 +23,12 @@ function documents(b, trip) {
       trip.from,
       trip.to,
       b.confirmedAt,
+      ...active.filter((r) => r.noShow).map((r) => [r.seat, 'absent']),
       active.map((r) => [r.seat, r.name, r.price, r.extra, r.discount]),
     ])
   if (b.fareCredit || b.riders.some((r) => r.paid + r.cash > 0))
     booking.receiptNo = code('RC', [
+      ...active.filter((r) => r.noShow).map((r) => [r.seat, 'absent']),
       ...(b.fareCredit ? [[b.fareCredit.paid, b.fareCredit.refund]] : []),
       b.riders.map((r) => [
         r.seat,

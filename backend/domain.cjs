@@ -36,26 +36,46 @@ const pending = (s, b) =>
     (x) => x.amount,
   )
 // Freeze the original seat order before releasing any seat. Later reviews can arrive in any order.
-function allocate(s, b) {
-  const slots = living(b).map((r) => ({ seat: r.seat, left: remain(r) }))
+function allocate(s, b, reflow = false) {
+  // Frozen cancellations always keep their original share. A proof submitted before
+  // pickup may exceed the revised fare. Only that excess goes to no-show refunds.
+  const slots = living(b)
+    .sort((x, y) => Number(x.state === 'absent') - Number(y.state === 'absent'))
+    .map((r) => ({ seat: r.seat, left: remain(r) }))
   for (const x of s.slips.filter((x) => x.booking === b.id && x.status === 'Pending')) {
-    if (x.allocations) {
+    if (x.allocations && !reflow) {
       for (const part of x.allocations) {
         const slot = slots.find((v) => v.seat === part.seat)
         if (slot) slot.left -= part.amount
       }
       continue
     }
-    let n = x.amount
-    x.allocations = []
-    for (const slot of slots) {
-      const amount = Math.min(slot.left, n)
-      if (amount > 0) x.allocations.push({ seat: slot.seat, amount })
-      n -= amount
-      slot.left -= amount
-    }
-    check(n === 0, 'Check transfer allocations.')
+    x.allocations = Finance.proofParts(b, x, slots)
+    check(sum(x.allocations, (p) => p.amount) === x.amount, 'Check transfer allocations.')
   }
+}
+// Verified office payments are booking-level. Cash stays with its original collector.
+// Keep the original proof and log subsequent movements instead of rewriting receipts.
+function redistribute(s, b) {
+  const moves = []
+  for (const r of living(b).filter((x) => x.state === 'absent')) {
+    r.noShow = true
+    r.cancelSource = 'No-show'
+    if (r.refund || r.noShowFee) continue
+    for (const other of b.riders.filter(Finance.billable)) {
+      if (!r.paid) break
+      const amount = Math.min(r.paid, remain(other))
+      if (amount > 0) {
+        other.paid += amount
+        r.paid -= amount
+        moves.push({ from: r.seat, to: other.seat, amount })
+      }
+    }
+    r.refundTarget = r.paid + r.cash
+    r.refundDone = !r.refundTarget
+  }
+  allocate(s, b, true)
+  return moves
 }
 const pendingActive = (s, b) =>
   sum(
@@ -388,6 +408,7 @@ function project(s, role, user) {
         .reverse()
         .map((b) => ({
           ...documentFor(b),
+          needsReview: !tripsById.get(b.trip)?.batch && Finance.reviewNoShow(b),
           fareCredit: publicCredit(b.fareCredit),
           changes: b.changes?.map(({ staff, ...x }) => x),
           riders: b.riders.map(({ refunds, cancelReason, ...r }) => ({
@@ -423,7 +444,7 @@ function project(s, role, user) {
               .filter((b) => b.status === 'Confirmed')
               .flatMap((b) => {
                 const { ticketNo, receiptNo } = documentFor(b)
-                return living(b).map((r) => ({
+                return living(b).map(({ refunds, ...r }) => ({
                   ...r,
                   booking: b.id,
                   ticketNo,
@@ -557,13 +578,16 @@ function passenger(s, user, a, p) {
     check(
       !d.batch &&
         eligible(get(s.drivers, d.driver)) &&
-        ['Scheduled', 'Active'].includes(d.status) &&
+        ['Scheduled', 'Active', 'Completed'].includes(d.status) &&
+        !Finance.reviewNoShow(b) &&
         !pending(s, b) &&
         due(b) > 0,
       'Payment is pending or locked.',
     )
-    if (a === 'cashPlan') b.cashPlan = true
-    else {
+    if (a === 'cashPlan') {
+      check(d.status !== 'Completed', 'Contact Office for a completed trip.')
+      b.cashPlan = true
+    } else {
       check(a === 'transfer' && valid(p.amount, due(b)) && p.amount > 0, 'Check your transfer amount.')
       const provider = get(s.methods, p.provider)
       check(provider?.active, 'Select an active payment method.')
@@ -731,7 +755,23 @@ function driver(s, user, a, p) {
       case 'absentYes':
         check(d.phase === 'pickup' && ['waiting', 'arrived'].includes(state))
         r.state = 'absent'
-        break
+        const moves = redistribute(s, b)
+        return log(
+          s,
+          v.name,
+          'No-show · TR-' +
+            d.id +
+            ' · BK-' +
+            b.id +
+            ' · ' +
+            r.seat +
+            ' · moved ' +
+            sum(moves, (x) => x.amount) +
+            ' MMK · refund ' +
+            r.refundTarget +
+            ' MMK',
+          { booking: b.id, trip: d.id, seat: r.seat, moves, refundTarget: r.refundTarget },
+        )
       case 'lock':
         check(
           state === 'boarded' && !r.locked && !r.cash && valid(p.amount, remain(r)) && p.amount > 0,
@@ -1264,6 +1304,7 @@ function office(s, user, a, p) {
         provider?.active && eligible(get(s.drivers, get(s.trips, b.trip).driver)),
         'Check driver and receiving account.',
       )
+      check(!Finance.reviewNoShow(b), 'Reconcile the no-show before receiving another payment.')
       check(valid(p.slip.amount, due(b) - pending(s, b)) && p.slip.amount > 0)
       s.slips.push({
         ...destination(provider),
@@ -1287,6 +1328,7 @@ function office(s, user, a, p) {
         if (a === 'rejectSlip') slip.reason = text(p.reason, 500)
       }
       if (a === 'verify') {
+        check(!Finance.reviewNoShow(booking), 'Reconcile the no-show before verifying the transfer.')
         if (!slip.provider) {
           const matches = s.methods.filter((m) => m.active && m.name === slip.method)
           check(matches.length === 1, 'Ambiguous receiving account. Request a new upload.')
@@ -1309,11 +1351,18 @@ function office(s, user, a, p) {
         )
         slip.reference = reference(p)
         slip.referenceKey = canonical(slip.method) + '|' + canonical(slip.reference)
-        allocate(s, booking)
+        if (living(booking).some((r) => r.state === 'absent' && !r.noShow)) redistribute(s, booking)
+        if (living(booking).some((r) => r.noShow)) {
+          slip.allocations = Finance.proofParts(booking, slip)
+          check(
+            sum(slip.allocations, (p) => p.amount) === slip.amount,
+            'Check the updated no-show allocation.',
+          )
+        } else allocate(s, booking)
         for (const part of slip.allocations) {
           const row = booking.riders.find((x) => x.seat === part.seat)
           check(row && valid(part.amount, remain(row)), 'Check the seat payment balance.')
-          if (row.canceled) {
+          if (row.canceled || row.noShow) {
             row.refundTarget = Finance.target(row) + part.amount
             row.refundDone = false
             slip.refundable = (slip.refundable || 0) + part.amount
@@ -1322,12 +1371,18 @@ function office(s, user, a, p) {
         }
       }
       slip.status = { verify: 'Verified', rejectSlip: 'Rejected', retrySlip: 'Re-upload' }[a]
+      if (living(booking).some((r) => r.noShow)) allocate(s, booking, true)
       return auditSlip(s, staff.name, slip)
     }
     case 'saveCash': {
       unlocked(b)
       check(
-        b.status === 'Confirmed' && r && !r.canceled && valid(p.amount, remain(r) + r.cash) && !pending(s, b),
+        b.status === 'Confirmed' &&
+          r &&
+          Finance.billable(r) &&
+          !Finance.reviewNoShow(b) &&
+          valid(p.amount, remain(r) + r.cash) &&
+          !pending(s, b),
         'Check seat balance and pending transfers.',
       )
       const reason = text(p.reason, 500),
@@ -1340,17 +1395,64 @@ function office(s, user, a, p) {
       r.cash = p.amount
       r.locked = true
       r.recorded = new Date().toISOString()
+      const moves = living(b).some((r) => r.noShow) ? redistribute(s, b) : []
       return log(
         s,
         staff.name,
         `Cash · TR-${b.trip} · BK-${b.id} · ${seat} · ${before} → ${r.cash} MMK · ${reason}`,
-        { trip: b.trip, booking: b.id, seat, before, after: r.cash, reason },
+        {
+          trip: b.trip,
+          booking: b.id,
+          seat,
+          before,
+          after: r.cash,
+          reason,
+          ...(moves.length ? { moves } : {}),
+        },
+      )
+    }
+    case 'reconcileNoShow': {
+      unlocked(b)
+      check(b.status === 'Confirmed' && Finance.reviewNoShow(b), 'No legacy no-show to reconcile.')
+      const moves = redistribute(s, b)
+      return log(
+        s,
+        staff.name,
+        'Reconciled no-show · BK-' + b.id + ' · ' + sum(moves, (x) => x.amount) + ' MMK moved',
+        { booking: b.id, trip: b.trip, moves },
+      )
+    }
+    case 'noShowFee': {
+      unlocked(b)
+      check(
+        b.status === 'Confirmed' &&
+          r?.noShow &&
+          !r.canceled &&
+          get(s.trips, b.trip).status === 'Completed' &&
+          !pending(s, b) &&
+          !r.refund &&
+          !r.noShowFee &&
+          valid(p.amount, Finance.remaining(r)) &&
+          p.amount > 0,
+        'Check the no-show deduction, trip and pending payments.',
+      )
+      const reason = text(p.reason, 500)
+      r.noShowFee = p.amount
+      r.refundTarget -= p.amount
+      r.refundDone = !r.refundTarget
+      return log(
+        s,
+        staff.name,
+        'No-show fee · BK-' + b.id + ' · ' + seat + ' · ' + p.amount + ' MMK · ' + reason,
+        { booking: b.id, trip: b.trip, seat, noShowFee: p.amount, refundTarget: r.refundTarget, reason },
       )
     }
     case 'saveRefund': {
       const r = seat === 'DIFF' ? b?.fareCredit : b?.riders.find((x) => x.seat === seat)
       check(
-        r?.canceled && valid(p.amount, Finance.remaining(r)) && p.amount > 0,
+        (r?.canceled || (r?.noShow && get(s.trips, b.trip).status === 'Completed' && !pending(s, b))) &&
+          valid(p.amount, Finance.remaining(r)) &&
+          p.amount > 0,
         'Check the remaining refundable amount.',
       )
       const ref = reference(p),
@@ -1454,6 +1556,10 @@ function office(s, user, a, p) {
             s.bookings.filter((x) => x.trip === t.id).every((x) => x.status !== 'Pending' && !pending(s, x)),
         ),
         'Select completed trips for one driver and review outstanding transfers.',
+      )
+      check(
+        trips.every((t) => !bookings(s, t).some(Finance.holdsSettlement)),
+        'Resolve no-show refunds before settlement.',
       )
       const totals = trips.map((t) => balance(s, t))
       check(
@@ -1586,6 +1692,14 @@ function validate(s) {
   for (const b of s.bookings) {
     const d = get(s.trips, b.trip)
     for (const r of living(b)) {
+      if (r.noShow)
+        check(
+          r.state === 'absent' &&
+            valid(r.refundTarget, r.paid + r.cash) &&
+            valid(r.refund || 0, r.refundTarget) &&
+            r.refundTarget + (r.noShowFee || 0) === r.paid + r.cash,
+          'Check the no-show refund balance.',
+        )
       const key = d.id + ':' + r.seat
       check(!used.has(key) && d.prices[r.seat] > 0, 'Seat no longer available.')
       used.add(key)
@@ -1599,7 +1713,22 @@ function validate(s) {
         'Check the remaining balance.',
       )
     }
-    check(pendingActive(s, b) <= due(b), 'Please review outstanding transfers.')
+    // Only a proof already held at pickup may reserve a no-show amount for refund.
+    const payable = sum(
+      living(b).filter((r) => !r.noShow),
+      remain,
+    )
+    const held = living(b).some((r) => r.noShow)
+      ? sum(
+          s.slips.filter((x) => x.booking === b.id && x.status === 'Pending'),
+          (x) =>
+            sum(
+              (x.allocations || []).filter((p) => living(b).some((r) => r.seat === p.seat && r.noShow)),
+              (p) => p.amount,
+            ),
+        )
+      : 0
+    check(pendingActive(s, b) <= payable + held, 'Please review outstanding transfers.')
   }
   check(s.roles.some((r) => r.id === 1) && s.staff.some((v) => v.id === 1 && v.active && v.role === 1))
   const rateOk = (n) => Number.isFinite(n) && n >= 0 && n <= 100

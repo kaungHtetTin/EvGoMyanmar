@@ -284,13 +284,14 @@ function travelDocument(b, d, car, driver, slips, receipt) {
   const sum = (rows, value) => rows.reduce((n, r) => n + value(r), 0)
   const fare = (r) => r.price + r.extra - r.discount
   const collected = (r) => r.paid + r.cash
-  const total = sum(active, fare),
-    balance = total - sum(active, collected)
+  const charged = active.filter((r) => r.state !== 'absent')
+  const total = sum(charged, fare),
+    balance = total - sum(charged, collected)
   const financialRows = b.fareCredit ? [...b.riders, b.fareCredit] : b.riders
   const gross = sum(financialRows, collected),
     returned = sum(financialRows, (r) => r.refund || 0)
   const pending = sum(
-    financialRows.filter((r) => r.canceled),
+    financialRows.filter((r) => r.canceled || r.noShow),
     (r) => (r.refundTarget ?? collected(r)) - (r.refund || 0),
   )
   const finished = d.status === 'Completed' || active.every((r) => ['dropped', 'absent'].includes(r.state))
@@ -355,10 +356,18 @@ function travelDocument(b, d, car, driver, slips, receipt) {
     (receipt ? b.riders : active)
       .map(
         (r) =>
-          row(esc(r.seat) + ' · ' + esc(r.name), r.canceled ? t('Cancelled', 'ပယ်ဖျက်ပြီး') : money(fare(r))) +
+          row(
+            esc(r.seat) + ' · ' + esc(r.name),
+            r.canceled
+              ? t('Cancelled', 'ပယ်ဖျက်ပြီး')
+              : r.state === 'absent'
+                ? t('No-show · 0', 'မလာပါ · 0')
+                : money(fare(r)),
+          ) +
           (!receipt ? '<small>' + esc(r.pickup) + ' → ' + esc(r.drop) + '</small>' : '') +
           (r.parcelCount ? '<small>' + t('Parcels', 'ပါဆယ်') + ' × ' + r.parcelCount + '</small>' : '') +
-          (r.extra || r.discount
+          (r.noShowFee ? amount(t('No-show deduction', 'ပျက်ကွက်ခ ဖြတ်ငွေ'), r.noShowFee) : '') +
+          (r.state !== 'absent' && (r.extra || r.discount)
             ? '<small>' +
               t('Seat + parcel − discount', 'ခုံ + ပါဆယ် − လျှော့စျေး') +
               ' · ' +

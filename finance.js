@@ -6,6 +6,7 @@ const Finance = (() => {
       cash = 0,
       otherCash = 0
     for (const r of rows) {
+      if (r.noShow) continue
       transfers += r.paid
       if ((r.cashDriver ?? driver) === driver) cash += r.cash
       else otherCash += r.cash
@@ -18,6 +19,7 @@ const Finance = (() => {
       extra = 0,
       seat = 0
     for (const r of rows) {
+      if (r.noShow) continue
       const amount = r.paid + r.cash
       const fare = Math.min(amount, Math.max(0, r.price - (r.discount || 0)))
       seat += fare
@@ -82,8 +84,48 @@ const Finance = (() => {
     }
     return { paid, credit, cashConflict: room.some((n) => n < 0) }
   }
+  // A verification uses available fares before other, still unverified proofs.
+  // A previously cancelled seat keeps its frozen share even if its number is reused.
+  function proofParts(b, slip, rows) {
+    const slots =
+      rows ??
+      b.riders
+        .filter((r) => !r.canceled)
+        .sort((x, y) => Number(x.state === 'absent') - Number(y.state === 'absent'))
+        .map((r) => ({ seat: r.seat, left: r.price + r.extra - r.discount - r.paid - r.cash }))
+    const parts = (slip.allocations || []).filter((p) =>
+      b.riders.some((r) => r.seat === p.seat && r.canceled),
+    )
+    let left = slip.amount - sum(parts, 'amount')
+    for (const slot of slots) {
+      if (left <= 0) break
+      const amount = Math.min(slot.left, left)
+      if (amount <= 0) continue
+      parts.push({ seat: slot.seat, amount })
+      slot.left -= amount
+      left -= amount
+    }
+    return parts
+  }
   const target = (r) => r.refundTarget ?? r.paid + r.cash
   const remaining = (r) => Math.max(0, target(r) - (r.refund || 0))
-  return { repricing, collections, split, wallet, settlement, target, remaining }
+  const billable = (r) => !r.canceled && r.state !== 'absent'
+  const reviewNoShow = (b) =>
+    b.riders.some((r) => !r.canceled && r.state === 'absent' && !r.noShow && r.paid + r.cash > 0)
+  const holdsSettlement = (b) =>
+    reviewNoShow(b) || b.riders.some((r) => r.noShow && !r.canceled && remaining(r) > 0)
+  return {
+    proofParts,
+    billable,
+    reviewNoShow,
+    holdsSettlement,
+    repricing,
+    collections,
+    split,
+    wallet,
+    settlement,
+    target,
+    remaining,
+  }
 })()
 if (typeof module !== 'undefined') module.exports = Finance

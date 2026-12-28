@@ -105,7 +105,7 @@ const ExpenseUI = (() => {
       for (const x of movements) month(x.date).expenses += x.amount
       const rows = [...result.values()].sort((a, b) => b.month.localeCompare(a.month))
       const commission = t('Commission', 'ကော်မရှင်'),
-        fees = t('Cancellation fees', 'ပယ်ဖျက်ခ'),
+        fees = t('Cancellation fees / no-show', 'ပယ်ဖျက်ခ / ပျက်ကွက်ခ'),
         profit = t('Profit / loss', 'အမြတ် / အရှုံး')
       const income = sum(rows, (r) => r.commission + r.fees)
       card(
@@ -143,8 +143,8 @@ const ExpenseUI = (() => {
           'ပြေစာအမှတ်ကို နှိပ်၍ကြည့်ပါ။ ပယ်ဖျက်သည့်နေ့တွင် ငွေပြန်ပေါင်းပါမည်။',
         )
       : t(
-          'Completed trip commission + retained cancellation fees − net office expenses. Based on completion and posting dates within the selected period.',
-          'ပြီးဆုံးခရီးစဉ် ကော်မရှင်နှင့် ပယ်ဖျက်ခ စုစုပေါင်းမှ ရုံးအသုံးစရိတ်နုတ်ထားသည်။ ရွေးထားသော ကာလအတွင်းသာ တွက်ထားသည်။',
+          'Completed trip commission + retained cancellation and no-show fees − net office expenses. Based on completion and posting dates within the selected period.',
+          'ပြီးဆုံးခရီးစဉ် ကော်မရှင်၊ ပယ်ဖျက်ခနှင့် ပျက်ကွက်ခ စုစုပေါင်းမှ ရုံးအသုံးစရိတ်နုတ်ထားသည်။ ရွေးထားသော ကာလအတွင်းသာ တွက်ထားသည်။',
         )
   }
   function categoryList() {

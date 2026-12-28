@@ -16,7 +16,8 @@ function recoveries(s, driver) {
     for (const r of b.riders) {
       if (!r.cash) continue
       const collector = r.cashDriver ?? d.driver
-      if ((driver != null && collector !== driver) || (!r.canceled && collector === d.driver)) continue
+      if ((driver != null && collector !== driver) || (!r.canceled && !r.noShow && collector === d.driver))
+        continue
       const key = collector + '-' + d.id
       const row = rows.get(key) || {
         trip: d.id,
@@ -33,7 +34,7 @@ function recoveries(s, driver) {
       row.waiting ||=
         !['Cancelled', 'Completed'].includes(d.status) ||
         pending.has(b.id) ||
-        (r.canceled && Finance.remaining(r) > 0)
+        ((r.canceled || r.noShow) && Finance.remaining(r) > 0)
       rows.set(key, row)
     }
   }

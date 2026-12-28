@@ -1,4 +1,5 @@
 const sum = (arr, fn) => arr.reduce((n, x) => n + fn(x), 0)
+const Finance = require('../finance.js')
 const { day } = require('../schedule.js')
 const areas = [
   'overview',
@@ -40,8 +41,9 @@ const layoutFor = (rows) =>
 const fare = (r) => r.price + r.extra - r.discount
 const living = (b) => b.riders.filter((r) => !r.canceled)
 const remain = (r) => fare(r) - r.paid - r.cash
-const due = (b) => sum(living(b), remain)
-const total = (b) => sum(living(b), fare)
+const charged = (b) => b.riders.filter(Finance.billable)
+const due = (b) => sum(charged(b), remain)
+const total = (b) => sum(charged(b), fare)
 function seed() {
   return {
     my: false,
@@ -102,14 +104,15 @@ const access = {
   book: 'newBook editBook saveBooking accept rejectBook cancelSeat cancelYes',
   pay: 'send record transfer verify rejectSlip retrySlip',
   cash: 'cash saveCash',
-  refund: 'refund saveRefund',
+  refund: 'refund saveRefund noShowFee reconcileNoShow',
   expense: 'saveExpenseCategory postExpense voidExpense',
   settle: 'settle settleYes closeDay',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',
   user: 'changeUser',
   manageSupport: 'ackSOS resolve announce post',
-  manageSettings: 'saveBusiness method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',
+  manageSettings:
+    'saveBusiness method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',
   manageStaff: 'staff saveStaff',
   export: 'export print',
 }

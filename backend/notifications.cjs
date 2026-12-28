@@ -131,6 +131,8 @@ function changes(old, s, action, file) {
       'lock',
       'saveCash',
       'saveRefund',
+      'noShowFee',
+      'reconcileNoShow',
       'cashPlan',
     ].includes(action)
   ) {
@@ -171,6 +173,10 @@ function changes(old, s, action, file) {
           const oldRow = prev.riders[i],
             seat = r.seat
           if (r.canceled && !oldRow.canceled) emit('booking', 'seatCancelled', { seat })
+          if (action === 'noShowFee' && r.noShowFee !== oldRow.noShowFee)
+            emit('payment', 'noShowFee', { seat, amount: r.noShowFee })
+          if (r.noShow && !oldRow.noShow && r.refundTarget)
+            emit('payment', 'refundDue', { seat, amount: r.refundTarget })
           if (r.state !== oldRow.state) emit('trip', r.state, { seat })
           if (r.cash !== oldRow.cash)
             emit('payment', action === 'saveCash' ? 'cashCorrected' : 'cashReceived', {

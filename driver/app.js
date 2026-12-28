@@ -126,7 +126,7 @@ const empty = () => ({
   repeat: 1,
 })
 const fare = (r) => r.price + r.extra - (r.discount || 0)
-const left = (r) => fare(r) - r.paid - r.cash
+const left = (r) => (Finance.billable(r) ? fare(r) - r.paid - r.cash : 0)
 const sum = (arr, fn) => arr.reduce((n, x) => n + fn(x), 0)
 // Only actual receipts enter the settlement. Retain the commission rate on each trip.
 function accounts(d) {
@@ -660,7 +660,18 @@ function tripMoney(d) {
     line(t('Office received', 'ရုံးလက်ခံငွေ'), money(m.office - m.otherCash)) +
     (m.otherCash ? line(t('Previous driver cash', 'ယခင်ယာဉ်မောင်းငွေသား'), money(m.otherCash)) : '') +
     line(t('Cash collected', 'လက်ခံပြီး ငွေသား'), money(m.cash)) +
-    line(t('Passenger balance', 'ခရီးသည် ပေးရန်ကျန်'), money(m.outstanding))
+    line(t('Passenger balance', 'ခရီးသည် ပေးရန်ကျန်'), money(m.outstanding)) +
+    (d.riders.some((r) => r.noShow && Finance.remaining(r) > 0)
+      ? line(
+          t('No-show refunds · Office', 'ပျက်ကွက်ငွေ ရုံးမှအမ်းရန်'),
+          money(
+            sum(
+              d.riders.filter((r) => r.noShow),
+              Finance.remaining,
+            ),
+          ),
+        )
+      : '')
   )
 }
 function mapCard() {
@@ -818,6 +829,13 @@ function person() {
   )
 }
 function riderMoney(r) {
+  if (r.state === 'absent')
+    return (
+      line(t('No-show · balance', 'မလာပါ · ကျန်ငွေ'), money(0)) +
+      (r.noShow && r.paid + r.cash
+        ? line(t('Refund remaining', 'အမ်းရန်ကျန်'), money(Finance.remaining(r)))
+        : '')
+    )
   return (
     line(t('Seat fare', 'ထိုင်ခုံခ'), fmt(r.price)) +
     line(t('Parcel fee', 'ပါဆယ်ခ') + (r.parcelCount ? ' × ' + r.parcelCount : ''), fmt(r.extra)) +
@@ -1515,7 +1533,14 @@ function act(a, b) {
     case 'absent':
       return ask(
         t('Mark no show?', 'မလာကြောင်း မှတ်မလား'),
-        r.id + ' · ' + r.name,
+        r.id +
+          ' · ' +
+          r.name +
+          '<br>' +
+          t(
+            'The fare is removed. Office transfers cover other riders first. Excess goes to Office for review.',
+            'ခုံခ မတောင်းပါ။ ကြိုလွှဲငွေကို အခြားလိုက်ပါသူအတွက် သုံးပြီး ပိုငွေကို ရုံးက စစ်ပါမည်။',
+          ),
         'absentYes',
         t('Mark no show', 'မလာကြောင်းမှတ်မည်'),
       )

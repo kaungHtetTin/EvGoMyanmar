@@ -88,7 +88,7 @@ function journal(s) {
         )
       }
       if ((r.refund || 0) !== returned) legacy++
-      if (r.canceled && remaining(r) > 0)
+      if ((r.canceled || r.noShow) && remaining(r) > 0)
         refunds.push({ ref, driver: d?.driver, trip: b.trip, due: remaining(r) })
       const due = r.price + r.extra - r.discount - r.paid - r.cash
       if (b.status === 'Confirmed' && !r.canceled && r.state !== 'absent' && due > 0)
@@ -113,11 +113,13 @@ function report(s, wallet) {
     ...journal(s),
     closings,
     opening,
-    // Retained passenger cancellation fees belong to the office, once per cancelled seat.
+    // Office policy deductions post once, on the decision date.
     cancellationFees: s.logs.flatMap((l) =>
-      (l.details?.cancelled || [])
-        .filter((x) => x.paid > x.refundTarget && local(l.at))
-        .map((x) => ({ date: local(l.at), amount: x.paid - x.refundTarget })),
+      l.details?.noShowFee && local(l.at)
+        ? [{ date: local(l.at), amount: l.details.noShowFee }]
+        : (l.details?.cancelled || [])
+            .filter((x) => x.paid > x.refundTarget && local(l.at))
+            .map((x) => ({ date: local(l.at), amount: x.paid - x.refundTarget })),
     ),
     balances: s.drivers.map((d) => ({ driver: d.id, ...wallet(s, d.id) })),
   }

@@ -112,11 +112,13 @@ const total = (d) =>
   d.seats.reduce((n, id) => n + price(d, id), 0) + (d.extra ?? d.parcels * parcelRates(d).parcel) - d.promo
 const balance = (d) => total(d) - d.paid - d.cash
 const payment = (d) =>
-  balance(d) <= 0
-    ? t('Paid', 'ချေပြီး')
-    : d.paid + d.cash
-      ? t('Partially paid', 'တစ်စိတ်တစ်ပိုင်းချေပြီး')
-      : t('Unpaid', 'မချေရသေး')
+  d.seats.length && d.seats.every((id) => d.riders[id]?.state === 'absent')
+    ? t('No-show', 'မလာပါ')
+    : balance(d) <= 0
+      ? t('Paid', 'ချေပြီး')
+      : d.paid + d.cash
+        ? t('Partially paid', 'တစ်စိတ်တစ်ပိုင်းချေပြီး')
+        : t('Unpaid', 'မချေရသေး')
 const status = (d) =>
   d.stage < 0
     ? t('Rejected', 'ငြင်းပယ်ပြီး')
@@ -542,7 +544,14 @@ function riderList(d) {
 function fares(d, detail = false) {
   return (
     '<div class="rows">' +
-    d.seats.map((id) => line(t('Seat ', 'ထိုင်ခုံ ') + id, fmt(price(d, id)))).join('') +
+    d.seats
+      .map((id) =>
+        line(
+          t('Seat ', 'ထိုင်ခုံ ') + id,
+          d.riders?.[id]?.state === 'absent' ? t('No-show · 0', 'မလာပါ · 0') : fmt(price(d, id)),
+        ),
+      )
+      .join('') +
     (d.extra || d.parcels
       ? line(t('Parcel fee', 'ပါဆယ်ခ'), fmt(d.extra ?? d.parcels * parcelRates(d).parcel))
       : '') +
@@ -764,6 +773,7 @@ function booking() {
               esc(r.cancelSource || ''),
             ) +
               line(t('Received', 'လက်ခံငွေ'), money(r.paid + r.cash)) +
+              (r.noShowFee ? line(t('No-show deduction', 'ပျက်ကွက်ခ ဖြတ်ငွေ'), money(r.noShowFee)) : '') +
               line(t('Refund due', 'ပြန်အမ်းရန်'), money(r.refundTarget ?? r.paid + r.cash)) +
               line(t('Refunded', 'အမ်းပြီး'), money(r.refund || 0)) +
               line(
@@ -779,9 +789,12 @@ function booking() {
             (B.notice ? '<small class="warn">' + esc(B.notice) + '</small>' : '') +
               row('<h3>' + t('Payment', 'ငွေပေးချေမှု') + '</h3>', tag(payment(B), balance(B) ? 'wait' : '')) +
               fares(B, true) +
+              (B.needsReview
+                ? telephone(B.support, t('Contact Office for payment review', 'ငွေစာရင်းစစ်ရန် ရုံးကိုဆက်သွယ်ပါ'))
+                : '') +
               (B.proof
                 ? proofControls()
-                : !B.onHold && balance(B) && B.stage < 4
+                : !B.onHold && balance(B) && !B.needsReview
                   ? btn('pay', t('Make payment', 'ငွေချေရန်'))
                   : ''),
           )
@@ -818,7 +831,17 @@ function proofControls() {
 }
 let methods = ['Cash']
 function pay() {
+  if (B.stage === 6 && methods.length === 1)
+    return page(
+      t('Payment', 'ငွေပေးချေမှု'),
+      'booking',
+      card(
+        t('Contact Office to pay the balance.', 'ကျန်ငွေပေးရန် ရုံးကို ဆက်သွယ်ပါ။') +
+          telephone(live.model.support, t('Call office', 'ရုံးကို ဆက်သွယ်ရန်')),
+      ),
+    )
   if (!methods[method]) method = 0
+  if (B.stage === 6 && !method) method = 1
   const cash = method === 0,
     bank = live.model.methods[method - 1]
   return page(
@@ -826,7 +849,9 @@ function pay() {
     B.stage ? 'booking' : 'pending',
     card(
       row('<h3>' + t('Remaining', 'ကျန်ငွေ') + '</h3>', '<h2>' + money(balance(B)) + '</h2>') +
-        seg('method', [t('Cash on board', 'ကားပေါ်တွင် ချေမည်'), t('Transfer', 'ငွေလွှဲမည်')], cash ? 0 : 1),
+        (B.stage === 6
+          ? t('After-trip transfer', 'ခရီးပြီး ငွေလွှဲရန်')
+          : seg('method', [t('Cash on board', 'ကားပေါ်တွင် ချေမည်'), t('Transfer', 'ငွေလွှဲမည်')], cash ? 0 : 1)),
     ) +
       (cash
         ? card(
@@ -849,13 +874,13 @@ function pay() {
               (bank.qr ? '<img class="qrProof" alt="Payment QR" src="' + esc(bank.qr) + '">' : '') +
               field(
                 'amount',
-                t('Advance amount', 'ကြိုချေငွေ') + ' (MMK)',
+                (B.stage === 6 ? t('Payment amount', 'ပေးငွေ') : t('Advance amount', 'ကြိုချေငွေ')) + ' (MMK)',
                 amount,
                 'inputmode="numeric" type="number" min="1" max="' + balance(B) + '"',
               ) +
               row(
                 '<small id="due">' +
-                  t('Cash due', 'ငွေသားကျန်') +
+                  t('Remaining balance', 'ကျန်ငွေ') +
                   ' · ' +
                   money(balance(B) - amount) +
                   '</small>',
@@ -1632,7 +1657,7 @@ document.addEventListener('input', ({ target: o }) => {
   if (o.dataset.bind === 'rider') current()[o.name] = o.value
   if (o.id === 'amount') {
     amount = Number(o.value)
-    $('#due').textContent = t('Cash due', 'ငွေသားကျန်') + ' · ' + money(Math.max(0, balance(B) - amount))
+    $('#due').textContent = t('Remaining balance', 'ကျန်ငွေ') + ' · ' + money(Math.max(0, balance(B) - amount))
   }
 })
 document.addEventListener('change', ({ target: o }) => {
@@ -1695,7 +1720,7 @@ function addCar(c) {
 function adapt(b, c, slips) {
   const rows = b.riders.filter((r) => !r.canceled)
   const seats = rows.length ? rows : b.riders
-  const sum = (key) => seats.reduce((n, r) => n + (r[key] || 0), 0)
+  const sum = (key) => seats.filter((r) => r.state !== 'absent').reduce((n, r) => n + (r[key] || 0), 0)
   const last = slips.at(-1)
   const stage =
     b.status === 'Cancelled'
@@ -1714,12 +1739,14 @@ function adapt(b, c, slips) {
                   ? 3
                   : 2
   return {
+    support: live.model.support,
     onHold: c.onHold && stage >= 0,
+    needsReview: b.needsReview,
     ticketNo: b.ticketNo,
     receiptNo: b.receiptNo,
     changes: b.changes,
     fareCredit: b.fareCredit,
-    refundRows: b.riders.filter((r) => r.canceled && r.paid + r.cash > 0),
+    refundRows: b.riders.filter((r) => (r.canceled || r.noShow) && r.paid + r.cash > 0),
     id: b.id,
     links: b.trackingLinks || {},
     trip: c.id,
@@ -1733,7 +1760,7 @@ function adapt(b, c, slips) {
     seats: seats.map((r) => r.seat),
     count: seats.length,
     riders: Object.fromEntries(seats.map((r) => [r.seat, { ...r, pickupPin: r.pin, dropPin: r.end }])),
-    prices: Object.fromEntries(seats.map((r) => [r.seat, r.price])),
+    prices: Object.fromEntries(seats.map((r) => [r.seat, r.state === 'absent' ? 0 : r.price])),
     extra: sum('extra'),
     promo: sum('discount'),
     promoCode: b.promo,
@@ -1743,7 +1770,7 @@ function adapt(b, c, slips) {
     comment: b.comment,
     cashPlan: b.cashPlan,
     proof: slips.filter((s) => s.status === 'Pending').reduce((n, s) => n + s.amount, 0),
-    transfers: b.riders.some((r) => r.canceled)
+    transfers: b.riders.some((r) => r.canceled || r.noShow)
       ? []
       : slips.filter((s) => s.status === 'Verified').map((s) => [s.method, s.amount]),
     notice: ['Rejected', 'Re-upload'].includes(last?.status)
