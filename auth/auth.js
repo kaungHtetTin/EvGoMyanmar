@@ -177,9 +177,9 @@ function login() {
       .querySelector('.content')
       .insertAdjacentHTML(
         'beforeend',
-        '<small style="margin-top:18px">' +
+        '<button type="button" data-recovery style="margin-top:18px">' +
           t('Forgot your password? Contact the office for a reset.', 'စကားဝှက်မေ့လျှင် ရုံးကို ဆက်သွယ်ပါ။') +
-          '</small>',
+          '</button>',
       )
   bind($('form'), async (data) => {
     const result = await api(join ? 'signup' : 'login', { ...data, agree: !!data.agree })
@@ -280,9 +280,15 @@ function editAccount(op, i) {
     labels[u.kind] +
     '</p><form>' +
     (activate ? phone(u.phone, u.kind === 'driver' ? 'readonly' : '') + email(u.email) : '') +
+    (op === 'reset'
+      ? '<label>' + t('Identity check', 'လူမှန်စစ်ဆေးနည်း') +
+        '<select name="verification" required><option value="">—</option><option value="in-person">' +
+        t('Verified in person', 'ကိုယ်တိုင်လာရောက်စစ်ဆေးပြီး') +
+        '</option><option value="callback">' + t('Called registered phone and checked records', 'မှတ်ပုံတင်ဖုန်းသို့ ပြန်ခေါ်ပြီး မှတ်တမ်းစစ်ပြီး') +
+        '</option></select></label>' : '') +
     (toggle
       ? ''
-      : pass('password', t('Temporary password · 10+ characters', 'ယာယီစကားဝှက် · ၁၀ လုံးအနည်းဆုံး'))) +
+      : pass('password', t('Temporary password · 10+ characters · 24h', 'ယာယီစကားဝှက် · ၁၀ လုံးအနည်းဆုံး · ၂၄ နာရီ'))) +
     submit(title) +
     '</form>'
   modal.showModal()
@@ -308,6 +314,17 @@ document.addEventListener('click', async (e) => {
     f.type = f.type === 'password' ? 'text' : 'password'
     b.innerHTML = icon(f.type === 'password' ? 'eye' : 'eye-off')
     b.setAttribute('aria-label', f.type === 'password' ? 'Show password' : 'Hide password')
+  }
+  if (b.hasAttribute('data-recovery')) {
+    let phone = ''
+    try { phone = String((await api('terms')).support || '').replace(/[ ()-]/g, '') } catch {}
+    modal.innerHTML = '<h2>' + t('Password recovery', 'စကားဝှက်ပြန်ယူရန်') + '</h2><p>' +
+      t('Contact the office for an identity check. Change the temporary password within 24 hours. Never share your current password.',
+        'ရုံးကို ဆက်သွယ်၍ လူမှန်ကြောင်း စစ်ဆေးပါ။ ယာယီစကားဝှက်ကို ၂၄ နာရီအတွင်း ပြောင်းပါ။ လက်ရှိစကားဝှက်ကို မည်သူ့ကိုမျှ မပေးပါနှင့်။') +
+      '</p>' + (/^\+?\d{7,15}$/.test(phone) ? '<a href="tel:' + phone + '">' + phone + '</a>' :
+        t('Please visit the office.', 'ရုံးသို့ လာရောက်ပါ။')) +
+      '<button class="primary" data-close>' + t('Close','ပိတ်ရန်') + '</button>'
+    if (!modal.open) modal.showModal()
   }
   if (b.hasAttribute('data-terms')) {
     const terms = await api('terms')

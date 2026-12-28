@@ -55,3 +55,5 @@ For a local installation, create a private .env following .env.example, set NODE
 - Email and phone ownership are unverified. Do not treat either as proof of identity. Establish an office verification procedure for driver approval, account linking and password resets. Protect Super Admin credentials and arrange offline recovery with the host administrator.
 - Test with the actual hosting limits and phones. Confirm the guest link works in a separate browser and expires at drop-off. Verify session cookies, MySQL backups and restores, upload controls, capacity and privacy obligations. Each worker caches a workspace revision, and ordinary writes still compare the full workspace. Use scoped SQL queries and pagination before scaling to larger histories.
 - MySQL stores only the latest driver fix per trip. Fixes older than 90 seconds are hidden and periodically deleted by incoming requests. An expired row can remain while idle. Database backups may retain historic values. Restrict access and define retention.
+
+[Phase 1B operations and recovery](PHASE1B.md)

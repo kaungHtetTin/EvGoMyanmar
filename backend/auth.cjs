@@ -101,6 +101,7 @@ async function add(c, kind, subject, data, encoded, temporary = false) {
     'INSERT INTO evgo_accounts(kind,subject_id,display_name,phone,email,password_hash,must_change) VALUES(?,?,?,?,?,?,?)',
     [kind, subject, name(data.name), tel, mail, encoded, temporary],
   )
+  if (temporary) await deadline(c, result.insertId)
   return result.insertId
 }
 function cookie(req, kind) {
@@ -126,12 +127,27 @@ function setCookie(res, kind, token) {
         : ''),
   )
 }
-async function issue(c, id) {
+async function deadline(c, id) {
+  await c.execute('REPLACE INTO evgo_temporary_access(account_id,expires_ms) VALUES(?,?)',
+    [id, Date.now() + 86400000])
+}
+async function resetTemporary(c, id, encoded) {
+  await c.execute('UPDATE evgo_accounts SET password_hash=?,must_change=1 WHERE id=?', [encoded, id])
+  await deadline(c, id)
+  await revoke(c, id)
+}
+async function issue(c, id, temporary = false) {
+  let expires = Date.now() + hours * 3600000
+  if (temporary) {
+    const [[row]] = await c.execute('SELECT expires_ms FROM evgo_temporary_access WHERE account_id=? FOR UPDATE', [id])
+    if (!row || row.expires_ms <= Date.now()) fail(401, 'Temporary password expired. Contact the office.')
+    expires = Math.min(expires, row.expires_ms)
+  }
   const token = randomBytes(32).toString('hex')
   await c.execute('INSERT INTO evgo_sessions (digest,account_id,expires_ms) VALUES(?,?,?)', [
     digest(token),
     id,
-    Date.now() + hours * 3600000,
+    expires,
   ])
   return token
 }
@@ -140,6 +156,8 @@ async function revoke(c, id) {
 }
 async function start(store) {
   const { pool } = store
+  // One grace period for accounts activated before expiration was introduced.
+  await pool.execute('INSERT IGNORE INTO evgo_temporary_access(account_id,expires_ms) SELECT id,? FROM evgo_accounts WHERE must_change=1', [Date.now() + 86400000])
   const [[owner]] = await pool.query("SELECT id FROM evgo_accounts WHERE kind='office' AND subject_id=1")
   if (!owner) {
     const env = process.env
@@ -274,7 +292,7 @@ async function start(store) {
           await c.execute('UPDATE evgo_auth_limits SET attempts=GREATEST(attempts,1)-1 WHERE bucket=?', [
             originLimit,
           ])
-          return issue(c, u.id)
+          return issue(c, u.id, u.temporary)
         })
         setCookie(res, kind, token)
         return publicUser(u)
@@ -317,6 +335,7 @@ async function start(store) {
             encoded,
             u.id,
           ])
+          await c.execute('DELETE FROM evgo_temporary_access WHERE account_id=?', [u.id])
           await revoke(c, u.id)
           token = await issue(c, u.id)
         })
@@ -357,6 +376,10 @@ async function start(store) {
     requireAccess(['activate', 'reset', 'toggle'].includes(action))
     if (action === 'activate')
       requireAccess(['driver', 'office'].includes(p.kind) && Number.isSafeInteger(p.subject))
+    if (action === 'reset') {
+      check(Number.isSafeInteger(p.id) && ['in-person','callback'].includes(p.verification),
+        'Confirm identity in person or by a verified callback.')
+    }
     const encoded = action === 'toggle' ? null : await hash(p.password)
     await store.change(
       p.revision,
@@ -365,7 +388,8 @@ async function start(store) {
         s.logs.unshift({
           user: u.name,
           at: new Date().toISOString(),
-          text: 'Account ' + action + ' · ' + (action === 'activate' ? p.kind + ' ' + p.subject : p.id),
+          text: 'Account ' + action + ' · ' + (action === 'activate' ? p.kind + ' ' + p.subject : p.id) +
+            (action === 'reset' ? ' · ' + p.verification : ''),
         })
       },
       async (c, s, result, old) => {
@@ -387,11 +411,7 @@ async function start(store) {
           requireAccess(
             target && target.id !== u.id && !(target.kind === 'office' && target.subject_id === 1),
           )
-          if (action === 'reset')
-            await c.execute('UPDATE evgo_accounts SET password_hash=?,must_change=1 WHERE id=?', [
-              encoded,
-              p.id,
-            ])
+          if (action === 'reset') await resetTemporary(c, p.id, encoded)
           else {
             check(typeof p.enabled === 'boolean', 'Choose status.')
             await c.execute('UPDATE evgo_accounts SET enabled=? WHERE id=?', [p.enabled, p.id])
@@ -407,7 +427,7 @@ async function start(store) {
               d.gpsSession = null
             }
           }
-          await revoke(c, p.id)
+          if (action === 'toggle') await revoke(c, p.id)
         }
       },
     )
@@ -415,4 +435,4 @@ async function start(store) {
   }
   return { identify, route, recheck, limit }
 }
-module.exports = { publicUser, start, requireAccess, phone, email, roleOf, access, revoke, check, name }
+module.exports = { hash, resetTemporary, publicUser, start, requireAccess, phone, email, roleOf, access, revoke, check, name }

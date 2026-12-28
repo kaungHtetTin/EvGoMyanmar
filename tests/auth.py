@@ -42,7 +42,8 @@ def test():
  o.auth('toggle',dict(revision=o.state()['revision'],id=account['id'],enabled=True))
  p.state(status=401)
  p.login('min@example.test','changed-login-password')
- o.auth('reset',dict(revision=o.state()['revision'],id=account['id'],password='new-temp-password'))
+ o.auth('reset',dict(revision=o.state()['revision'],id=account['id'],password='new-temp-password'),422)
+ o.auth('reset',dict(revision=o.state()['revision'],id=account['id'],password='new-temp-password',verification='in-person'))
  p.state(status=401)
  assert p.login('min@example.test','new-temp-password')['temporary']
  p.state(status=401)

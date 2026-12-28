@@ -181,3 +181,9 @@ CREATE TABLE IF NOT EXISTS evgo_command_receipts (
   created_ms BIGINT NOT NULL,
   PRIMARY KEY (account_id, request_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS evgo_temporary_access (
+  account_id INT UNSIGNED PRIMARY KEY,
+  expires_ms BIGINT NOT NULL,
+  FOREIGN KEY (account_id) REFERENCES evgo_accounts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

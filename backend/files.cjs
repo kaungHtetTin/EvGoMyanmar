@@ -128,10 +128,10 @@ async function read(store, u, id, slip) {
   const [[file]] = await store.pool.execute('SELECT ' + summary + ' FROM evgo_files WHERE ' + clause, [
     slip || id,
   ])
-  if (!file) fail(404, 'File unavailable.')
+  if (!file?.bytes) fail(404, 'File unavailable.')
   requireAccess(allowed(state, u, file.category, file.owner))
   const [[row]] = await store.pool.execute(
-    'SELECT ciphertext,iv,auth_tag FROM evgo_files WHERE file_id=?',
+    'SELECT ciphertext,iv,auth_tag FROM evgo_files WHERE file_id=? AND byte_count>0',
     [file.id],
   )
   if (!row) fail(404, 'File replaced.')
@@ -183,7 +183,7 @@ async function list(store, state, u) {
     for (const p of people) names.set(p.id, [p.display_name, p.phone].filter(Boolean).join(' · '))
   }
   return rows
-    .filter((f) => allowed(state, u, f.category, f.owner))
+    .filter((f) => f.bytes && allowed(state, u, f.category, f.owner))
     .map((f) => ({
       ...f,
       label: f.category === 'passengerPhoto' ? names.get(f.owner) || u.name : undefined,
@@ -192,7 +192,7 @@ async function list(store, state, u) {
     }))
 }
 async function review(c, state, u, p) {
-  const [[file]] = await c.execute('SELECT ' + summary + ' FROM evgo_files WHERE file_id=? FOR UPDATE', [
+  const [[file]] = await c.execute('SELECT ' + summary + ' FROM evgo_files WHERE file_id=? AND byte_count>0 FOR UPDATE', [
     String(p.id),
   ])
   check(file, 'The file was replaced. Refresh the list.')
@@ -237,7 +237,7 @@ async function initialize(store, secret) {
   // Give existing verified payments priority over old pending duplicates. Never change prior credits.
   const [rows] = await store.pool.query(`SELECT f.owner_id id FROM evgo_files f
     LEFT JOIN evgo_payment_claims p ON p.slip_id=f.owner_id AND p.claim_type='image'
-    WHERE f.category='payment' AND f.review_status IN ('Verified','Pending') AND p.slip_id IS NULL
+    WHERE f.category='payment' AND f.byte_count>0 AND f.review_status IN ('Verified','Pending') AND p.slip_id IS NULL
     ORDER BY (f.review_status='Verified') DESC,f.owner_id`)
   for (const { id } of rows)
     await store.transact(async (c) => {

@@ -1993,11 +1993,37 @@ function slip(s) {
   )
   detailView = ['slip', s.id]
 }
+async function showOperations() {
+  if (role().id !== 1) return denied()
+  try {
+    const response = await fetch('/api/operations', {cache:'no-store'})
+    if (!response.ok) throw Error()
+    const m = await response.json()
+    const metric = (en, my, value) => line(t(en, my), esc(value))
+    popup(t('System health','စနစ်အခြေအနေ'),
+      card(
+        metric('Database','ဒေတာဘေ့စ်', m.dbMs + ' ms · ' + m.dbMB + ' MB') +
+        metric('DB pool limit / queued requests','ချိတ်ဆက်မှုကန့်သတ်ချက် / စောင့်ခဲ့ရမှု',m.poolLimit+' / '+m.queued) +
+        metric('Memory / CPU time','မှတ်ဉာဏ် / CPU အချိန်',m.rssMB+' MB / '+m.cpuSeconds+' s') +
+        metric('Worker uptime','စတင်ချိန်မှ', m.uptime+' s')) +
+      card(
+        metric('Requests / active','တောင်းဆိုမှု / လက်ရှိ',m.requests+' / '+m.busy) +
+        metric('p95 · last 512 / over 2s','p95 · နောက်ဆုံး ၅၁၂ / ၂ စက္ကန့်ကျော်',m.p95+' ms / '+m.slow) +
+        metric('409 / 429 / 5xx','409 / 429 / 5xx', [m.conflicts,m.limited,m.errors].join(' / ')) +
+        metric('Last server error','နောက်ဆုံးအမှား',m.lastError || '—')) +
+      card('<h3>'+t('Retention review','ဖိုင်သက်တမ်းစစ်ရန်')+'</h3>' +
+        metric('Rejected IDs · 90 days','ပယ်ထားသော စာရွက်စာတမ်း · ရက် ၉၀',m.review.filter(x=>x.category!=='payment').reduce((a,x)=>a+Number(x.total),0)) +
+        metric('Payment proofs · 7 years','ငွေလွှဲပုံ · ၇ နှစ်',m.review.find(x=>x.category==='payment')?.total || 0) +
+        '<small>'+t('Review only. No automatic deletion.','စစ်ဆေးရန်သာ။ အလိုအလျောက် မဖျက်ပါ။')+'</small>'),
+      btn('operations',t('Refresh','ပြန်စစ်ရန်')))
+  } catch { flash(t('System check failed','စနစ်စစ်ဆေး၍ မရပါ')) }
+}
 function accountMenu() {
   popup(
     t('Office account', 'ရုံးအကောင့်'),
     person({ ...actor(), phone: role().name, id: 0 }) +
       (role().id === 1 ? entry('accounts', 'users', t('User accounts', 'အကောင့်များ')) : '') +
+      (role().id === 1 ? entry('operations', 'settings', t('System health','စနစ်အခြေအနေ')) : '') +
       entry('password', 'lock', t('Change password', 'စကားဝှက်ပြောင်းရန်')),
     btn('logout', t('Sign out', 'ထွက်ရန်')),
   )
@@ -2169,6 +2195,8 @@ function act(a, b) {
       go('drivers', 'Pending')
       return who ? showDriver(who) : toast(t('No pending drivers', 'စစ်ဆေးရန် မရှိပါ'))
     }
+    case 'operations':
+      return showOperations()
     case 'account':
       return accountMenu()
     case 'logout':

@@ -9,7 +9,8 @@ const fs = require('node:fs'),
 
 const { open } = require('./backend/mysql.cjs')
 const notifications = require('./backend/notifications.cjs')
-let store, auth, push
+const operations = require('./backend/operations.cjs')
+let store, auth, push, health
 const publicTracking = process.env.EVGO_PUBLIC_TRACKING === '1'
 async function bodyOf(req, max = 16500000) {
   if (
@@ -62,6 +63,18 @@ async function serve(req, res) {
     /^\/(driver|passenger)\//.test(route) ? 'geolocation=(self)' : 'geolocation=()',
   )
   if (process.env.NODE_ENV === 'production') res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'")
+  if (process.env.NODE_ENV === 'production')
+    res.setHeader('Strict-Transport-Security', 'max-age=2592000')
+  if (route === '/healthz' && req.method === 'GET') {
+    await health.ready()
+    return json(res, { ok: true })
+  }
+  if (route === '/api/operations' && req.method === 'GET') {
+    const user = await auth.identify(req, 'office')
+    authService.requireAccess(authService.roleOf((await store.current()).state, user)?.id === 1)
+    return json(res, await health.report())
+  }
   if (route === '/api/state' || route === '/api/auth/signup')
     res.on('finish', () => push.drain(req.method === 'POST' && res.statusCode === 200))
   if (route.startsWith('/api/auth/')) {
@@ -207,6 +220,7 @@ async function serve(req, res) {
 }
 async function start() {
   store = await open()
+  health = operations.monitor(store)
   try {
     await files.initialize(store, process.env.EVGO_FILE_KEY)
     auth = await authService.start(store)
@@ -216,7 +230,8 @@ async function start() {
     await store.close()
     throw e
   }
-  const server = createServer((req, res) =>
+  const server = createServer((req, res) => {
+    operations.observe(req, res)
     serve(req, res).catch((e) => {
       if (e.code === 'ER_DUP_ENTRY')
         e = { status: 409, message: 'That phone, email or record is already in use.' }
@@ -224,8 +239,10 @@ async function start() {
       if (res.headersSent) return res.destroy()
       res.statusCode = e.status || (e instanceof SyntaxError ? 400 : 503)
       json(res, { error: e.status ? e.message : 'Check your request and try again.' })
-    }),
-  )
+    })
+  })
+  server.requestTimeout = 90000
+  server.headersTimeout = 15000
   server.listen(Number(process.env.PORT || 3000), process.env.HOST || '0.0.0.0', () =>
     console.log('EV GO ready'),
   )
