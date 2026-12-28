@@ -655,13 +655,14 @@ function cars() {
   )
 }
 function trips() {
+  if (Operations.show()) return Operations.board()
   const list = filtered(
     [...S.trips].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
     (d) => [d.id, d.from, d.to, drv(d.driver).name, car(d.car).plate, d.date],
   )
   return directoryPage(
     t('Publish trips and review driver submissions', 'ခရီးစဉ်တင်ရန်နှင့် စစ်ဆေးရန်'),
-    actrow(newTrip(), newBooking()),
+    actrow(Operations.toggle(), newTrip(), newBooking()),
     list,
     tripTable,
     ['Pending', 'Scheduled', 'Active', 'Completed', 'Cancelled', 'Rejected'],
@@ -692,7 +693,7 @@ function bookingTable(list) {
 function bookings() {
   return directoryPage(
     t('App and phone reservations', 'ဖုန်းနှင့် အက်ပ်မှ လက်မှတ်များ'),
-    newBooking(),
+    actrow(secondary('opsLookup', t('Phone history', 'ဖုန်းဖြင့်ရှာရန်')), newBooking()),
     filtered([...S.bookings].reverse(), (b) => [
       b.id,
       b.owner,
@@ -771,7 +772,11 @@ function payments() {
     .flatMap((b) => b.riders.filter((r) => r.cash > 0).map((r) => ({ ...r, b })))
     .reverse()
   const refunds = S.bookings
-    .flatMap((b) => b.riders.filter((r) => r.canceled && r.paid + r.cash > 0).map((r) => ({ ...r, b })))
+    .flatMap((b) =>
+      (b.fareCredit ? [...b.riders, b.fareCredit] : b.riders)
+        .filter((r) => r.canceled && r.paid + r.cash > 0)
+        .map((r) => ({ ...r, b })),
+    )
     .reverse()
   const summary = card(
     tabs(
@@ -1305,7 +1310,7 @@ function startTrip(driverId = 0, d = null, duplicate = false) {
   if (duplicate) Object.assign(tripDraft, { id: 0, date: day(1), source: 'Office' })
   if (!tripDraft.id) tripDraft.batch = 0
   if (!d || duplicate || who !== d.driver || drv(who).car !== d.car) setLayout(who, !!d)
-  if (!d) tripDraft.date = Schedule.suggest(S.trips, tripDraft, live.now())
+  if (!d || duplicate) tripDraft.date = Schedule.suggest(S.trips, tripDraft, live.now())
   tripForm()
 }
 function setLayout(id, keep = false) {
@@ -1342,18 +1347,7 @@ function tripForm() {
         num('durationMinutes', t('Trip duration · minutes', 'ခရီးကြာချိန် · မိနစ်'), Schedule.duration(d)),
         '<div id="scheduleHint"></div>',
       ) +
-      (!d.id
-        ? select(
-            'repeat',
-            t('Repeat', 'ထပ်တင်ရန်'),
-            [
-              [1, t('Once', 'တစ်ကြိမ်')],
-              [3, t('Daily · 3 days', '၃ ရက်ဆက်')],
-              [7, t('Daily · 7 days', '၇ ရက်ဆက်')],
-            ],
-            1,
-          )
-        : '') +
+      (!d.id ? recurrence() : '') +
       `</div><div id="prices">${priceEditor()}</div></div>`,
     actrow(
       d.id && d.status === 'Pending' ? danger('rejectTrip:' + d.id, t('Reject', 'ငြင်းရန်')) : '',
@@ -1418,8 +1412,10 @@ function publish() {
     return flash(t('Keep booked seats open and at least one seat available.', 'ရောင်းပြီးခုံများကို မပိတ်ပါနှင့်။'))
   const count = number('repeat') || 1
   const trips = []
+  const dates = Schedule.series(d, count, number('interval') || 1)
+  if (!dates.length) return flash('Check the schedule')
   for (let i = 0; i < count; i++) {
-    const x = { ...d, date: Schedule.day(i, Schedule.start(d)) }
+    const x = { ...d, date: dates[i] }
     if (i > 0 && Schedule.end(trips.at(-1)) > Schedule.start(x))
       return flash(t('A trip would overlap the next daily departure.', 'နောက်နေ့ခရီးနှင့် အချိန်ထပ်နေပါသည်။'))
     const overlap = Schedule.conflict(S.trips, x)
@@ -1453,6 +1449,9 @@ function showTrip(d) {
   popup(
     code('TR', d.id),
     row(path(d), badge(d.status)) +
+      (can('bookings') && ['Scheduled', 'Active', 'Completed'].includes(d.status)
+        ? secondary('sheetOpen:' + d.id, t('Manifest · pickups & drop-offs', 'ခရီးသည် ကြိုပို့စာရင်း'))
+        : '') +
       line(t('Departure', 'ထွက်ချိန်'), date(d.date) + ' · ' + d.time) +
       line(t('Arrival · MMT', 'ရောက်ချိန် · MMT'), Schedule.arrival(d)) +
       (scheduleIssue(d) ? info(scheduleIssue(d)) : '') +
@@ -1550,7 +1549,9 @@ function seatPage() {
     `<div class="chair">${btn('seat:' + id, avail.includes(id) ? id : ic('lock-keyhole', 15), 'seat ' + (avail.includes(id) ? (names.includes(id) ? 'selected' : '') : 'taken'), id, !avail.includes(id))}${fmt(d.prices[id])}</div>`
   popup(
     t('Select seats', 'ခုံရွေးရန်'),
-    select('bookTrip', title('trips'), opts, b.trip) +
+    Operations.datePicker(b) +
+      select('bookTrip', title('trips'), opts, b.trip) +
+      Operations.diff(b) +
       (invalid.length
         ? info(t('Choose replacement seats for ', 'အစားထိုးခုံ ရွေးပါ · ') + invalid.join(', '))
         : '') +
@@ -1561,8 +1562,12 @@ function seatPage() {
       `<div class="cabin"><div class="wind"></div>${d.rows.map((n, i) => `<div class="seatrow">${i === 0 ? ic('car-front', 30) : ''}${Array.from({ length: n }, (_, k) => chair(String.fromCharCode(65 + i) + (k + 1))).join('')}</div>`).join('')}</div>` +
       info(
         t(
-          'Pending and confirmed seats are locked. Select one or more seats.',
-          'တင်ပြီးခုံများ ပိတ်ထားသည်။ ခုံအများအပြား ရွေးနိုင်သည်။',
+          b.id || b.repeatOf
+            ? 'Select an open seat to replace a seat. Select a passenger’s seat to swap seats within the booking.'
+            : 'Pending and confirmed seats are locked. Select one or more seats.',
+          b.id || b.repeatOf
+            ? 'ခုံပြောင်းရန် ခုံလွတ်ကို ရွေးပါ။ ခုံချင်းလဲရန် မူလခုံကို ရွေးပါ။'
+            : 'တင်ပြီးခုံများ ပိတ်ထားသည်။ ခုံအများအပြား ရွေးနိုင်သည်။',
         ),
       ),
     row(
@@ -1607,6 +1612,7 @@ function riderForm() {
         field('owner', t('Booked by', 'ဝယ်ပေးသူ'), b.owner),
         field('bookPhone', t('Contact phone', 'ဆက်သွယ်ရန်'), b.phone),
       ) +
+      link('opsBuyer', t('Look up buyer by phone', 'ဖုန်းဖြင့် ဝယ်သူရှာရန်')) +
       box(
         'linkBuyer',
         t('I verified this buyer. Link to their passenger account.', 'ဝယ်သူကို စစ်ပြီးပါပြီ။ သူ့အကောင့်နှင့် ချိတ်ပါ။'),
@@ -1621,6 +1627,7 @@ function riderForm() {
         field('rname', t('Passenger name', 'ခရီးသည်အမည်'), r.name),
         field('rphone', t('Phone', 'ဖုန်း'), r.phone),
       ) +
+      link('opsRider', t('Use passenger history', 'ခရီးသည်မှတ်တမ်းမှ ဖြည့်ရန်')) +
       (seatIndex ? link('copy', t('Copy first passenger’s addresses', 'ပထမခရီးသည် လိပ်စာကူးရန်')) : '') +
       fields(
         ...['pickup', 'drop'].map(
@@ -1659,7 +1666,7 @@ function riderForm() {
     ),
   )
 }
-function saveBooking() {
+function saveBooking(confirmed = false) {
   readRider()
   const b = bookDraft,
     d = trip(b.trip),
@@ -1682,8 +1689,10 @@ function saveBooking() {
     return riderForm()
   }
   const promo = S.promos.find((v) => v.active && v.name === b.promo.toUpperCase())
-  if (b.promo && !promo) return flash(t('Invalid promo code', 'ကုဒ်မှားနေပါသည်'))
-  let disc = promo?.amount || 0
+  const prior = book(b.id),
+    retained = prior?.promo && prior.promo.toUpperCase() === b.promo.toUpperCase()
+  if (b.promo && !promo && !retained) return flash(t('Invalid promo code', 'ကုဒ်မှားနေပါသည်'))
+  let disc = retained ? sum(living(prior), (r) => r.discount) : promo?.amount || 0
   for (let i = 0; i < rs.length; i++) {
     const x = rs[i]
     x.discount = Math.min(x.price + x.extra, disc)
@@ -1694,7 +1703,7 @@ function saveBooking() {
       !x.drop ||
       x.phone.replace(/\D/g, '').length < 7 ||
       !valid(x.extra) ||
-      remain(x) < 0 ||
+      x.price + x.extra - x.discount < x.cash ||
       S.blocked[x.phone]
     ) {
       seatIndex = i
@@ -1702,18 +1711,22 @@ function saveBooking() {
       return flash(t('Check passenger details or paid amount', 'ခရီးသည်အချက်အလက်နှင့် ငွေစာရင်း စစ်ပါ'))
     }
   }
-  if (b.id && pendingAmount(b) > due(b)) return flash('Review pending payments first')
+  if (b.id && pendingAmount(b) > 0) return flash('Review pending payments first')
   if (!bookable(d, book(b.id)?.trip === d.id)) {
     seatPage()
     return flash(t('Choose another departure.', 'အခြားခရီးစဉ်ရွေးပါ။'))
   }
+  const adjustment = Finance.repricing(rs)
+  if (adjustment.credit && (!can('payments') || !can('refund')))
+    return flash(t('Refund permission required for this fare difference.', 'ပြန်အမ်းခွင့်ရှိသူဖြင့် ပြင်ပါ။'))
+  if (b.id && !confirmed) return Operations.review(b)
   const quote = Schedule.quote(
     d,
     rs.map((r) => r.seat),
   )
   return live.send(
     'saveBooking',
-    { item: b, quote, total: total(b) },
+    { item: b, quote, total: total(b), credit: adjustment.credit },
     (id) => showBook(book(id)),
     (msg) => {
       const latest = trip(b.trip)
@@ -1823,6 +1836,14 @@ function showBook(b) {
         b.ticketNo ? secondary('ticket:' + b.id, t('Digital ticket', 'လက်မှတ်')) : '',
         b.receiptNo ? secondary('receipt:' + b.id, t('E-receipt', 'ပြေစာ')) : '',
       ) +
+      (b.fareCredit
+        ? line(t('Fare refund remaining', 'ကွာခြားငွေ ပြန်အမ်းရန်'), money(Finance.remaining(b.fareCredit))) +
+          (can('payments') && can('refund')
+            ? link('refund:' + b.id + '-DIFF', t('Fare refund', 'ကွာခြားငွေအမ်းရန်'))
+            : '')
+        : '') +
+      changeSummary(b, true) +
+      (can('book') && can('bookings') ? secondary('opsAgain:' + b.id, t('Book again', 'လက်မှတ်ထပ်မှာရန်')) : '') +
       slips +
       riders,
     actrow(
@@ -2114,7 +2135,7 @@ function act(a, b) {
     s = find(S.slips, n)
   const [ref, seat] = String(b || '').split('-'),
     item = book(ref),
-    r = item?.riders.find((x) => x.seat === seat)
+    r = seat === 'DIFF' && a === 'refund' ? item?.fareCredit : item?.riders.find((x) => x.seat === seat)
   switch (a) {
     case 'menu':
       document.body.classList.toggle('open')
@@ -2334,14 +2355,27 @@ function act(a, b) {
         D = trip(B.trip),
         row = B.riders.find((x) => x.seat === b)
       if (row) {
-        if (row.paid || row.cash || B.id)
+        if ((B.id || B.repeatOf) && !row.canceled && living(B).length > 1)
+          return popup(
+            t('Swap seats', 'ခုံချင်းလဲရန်'),
+            sub(esc(row.name), row.seat) +
+              select(
+                'old',
+                t('Swap with', 'လဲလှယ်ရန်'),
+                living(B)
+                  .filter((x) => x !== row)
+                  .map((x) => [x.seat, x.seat + ' · ' + x.name]),
+              ),
+            actrow(secondary('seatPage', t('Back', 'နောက်သို့')), btn('swap:' + b, t('Swap seats', 'ခုံချင်းလဲရန်'))),
+          )
+        if (row.paid || row.cash || B.id || B.repeatOf)
           return flash(t('For existing reservations, select a new seat to replace one.', 'ထိုင်ခုံအသစ်ကို ရွေးပါ။'))
         B.riders = B.riders.filter((x) => x !== row)
       } else if (!B.id && living(B).some((r) => !free(D).includes(r.seat))) {
         const displaced = living(B).find((r) => !free(D).includes(r.seat))
         displaced.seat = b
         displaced.price = D.prices[b]
-      } else if (B.id) {
+      } else if (B.id || B.repeatOf) {
         const old = living(B)
         return popup(
           t('Replace seat', 'ထိုင်ခုံပြောင်းရန်'),
@@ -2350,17 +2384,27 @@ function act(a, b) {
             'Seat',
             old.map((x) => [x.seat, x.seat + ' · ' + x.name]),
           ),
-          btn('replace:' + b, '→ ' + b),
+          actrow(secondary('seatPage', t('Back', 'နောက်သို့')), btn('replace:' + b, '→ ' + b)),
         )
       } else B.riders.push(dataSeat(b, D.prices[b]))
       return seatPage()
     }
+    case 'seatPage':
+      return seatPage()
+    case 'swap':
     case 'replace': {
       const B = bookDraft,
+        original = book(B.id),
         old = living(B).find((x) => x.seat === value('old'))
-      if (B.riders.some((r) => r.seat === b)) return flash('Seat already in this record.')
-      old.seat = b
-      old.price = trip(B.trip).prices[b]
+      const other = B.riders.find((x) => x.seat === b)
+      if (!old || other?.canceled || Boolean(other) !== (a === 'swap')) return seatPage()
+      const assign = (row, seat) => {
+        const orig = original?.riders[B.riders.indexOf(row)]
+        row.seat = seat
+        row.price = original?.trip === B.trip && orig.seat === seat ? orig.price : trip(B.trip).prices[seat]
+      }
+      if (other) assign(other, old.seat)
+      assign(old, b)
       return seatPage()
     }
     case 'riders':
@@ -3020,22 +3064,8 @@ document.addEventListener('change', (e) => {
         $('#prices').innerHTML = priceEditor()
         scheduleHint()
         return
-      case 'bookTrip': {
-        const b = bookDraft,
-          d = trip(o.value),
-          avail = free(d, b.id)
-        if (avail.length < living(b).length) {
-          o.value = b.trip
-          return flash('Not enough seats')
-        }
-        b.trip = d.id
-        living(b).forEach((r, i) => {
-          r.seat = avail[i]
-          r.price = d.prices[r.seat]
-          if (r.parcelCount != null) r.extra = r.parcelCount * Business.prices(S.business, d).parcel
-        })
-        return seatPage()
-      }
+      case 'bookTrip':
+        return Operations.seats(trip(o.value))
       default:
         return
     }
@@ -3078,6 +3108,8 @@ function driverLink(d) {
 }
 function officeAction(a, b) {
   if (live.busy) return
+  if (a.startsWith('sheet')) return TripSheet.handle(a, b)
+  if (a.startsWith('ops')) return Operations.handle(a, b)
   if (a.startsWith('expense')) return ExpenseUI.handle(a, b)
   if (a.startsWith('report')) return Reports.actionFor(a)
   if (a.startsWith('config')) return OfficeConfig.actConfig(a, b)

@@ -19,9 +19,7 @@ const Schedule = (() => {
   }
   function end(trip) {
     const minutes = duration(trip)
-    return Number.isInteger(minutes) && minutes > 0 && minutes <= 10080
-      ? start(trip) + minutes * 60000
-      : NaN
+    return Number.isInteger(minutes) && minutes > 0 && minutes <= 10080 ? start(trip) + minutes * 60000 : NaN
   }
   function arrival(trip) {
     const ms = end(trip)
@@ -66,6 +64,20 @@ const Schedule = (() => {
     }
     return day(1, now)
   }
-  return { defaults, day, suggest, duration, start, end, arrival, future, open, conflict, quote }
+  // The selected departure is always first. Optional repeats use a fixed interval in days.
+  function series(d, count, step = 1) {
+    if (
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 31 ||
+      !Number.isInteger(step) ||
+      step < 1 ||
+      step > 31 ||
+      !Number.isFinite(start(d))
+    )
+      return []
+    return Array.from({ length: count }, (_, i) => day(i * step, start(d)))
+  }
+  return { series, defaults, day, suggest, duration, start, end, arrival, future, open, conflict, quote }
 })()
 if (typeof module !== 'undefined') module.exports = Schedule

@@ -85,16 +85,9 @@ function changes(old, s, action, file) {
   const trips = byId(s.trips),
     previous = byId(old.trips)
   if (
-    [
-      'publish',
-      'reassign',
-      'submit',
-      'rejectTrip',
-      'cancelTripYes',
-      'goPick',
-      'start',
-      'finishYes',
-    ].includes(action)
+    ['publish', 'reassign', 'submit', 'rejectTrip', 'cancelTripYes', 'goPick', 'start', 'finishYes'].includes(
+      action,
+    )
   ) {
     for (const d of s.trips) {
       const prev = previous.get(d.id)
@@ -150,6 +143,11 @@ function changes(old, s, action, file) {
       const emit = (topic, code, extra = {}) =>
         add(topic, code, { ...details, ...extra }, d.driver, b.accountId)
       if (!prev) emit('booking', 'requested')
+      else if (action === 'saveRefund' && b.fareCredit?.refund > (prev.fareCredit?.refund || 0))
+        emit('payment', 'refund', {
+          seat: 'DIFF',
+          amount: b.fareCredit.refund - (prev.fareCredit?.refund || 0),
+        })
       else if (action === 'saveBooking') {
         emit('booking', 'bookingUpdated')
         if (prev.trip !== b.trip && previous.get(prev.trip).driver !== d.driver)
@@ -166,11 +164,7 @@ function changes(old, s, action, file) {
       else if (b.status === 'Cancelled' && prev.status !== 'Cancelled')
         emit(
           'booking',
-          action === 'rejectBook'
-            ? 'declined'
-            : action === 'cancelTripYes'
-              ? 'tripCancelled'
-              : 'cancelled',
+          action === 'rejectBook' ? 'declined' : action === 'cancelTripYes' ? 'tripCancelled' : 'cancelled',
         )
       else
         for (const [i, r] of b.riders.entries()) {
@@ -257,10 +251,9 @@ function changes(old, s, action, file) {
 async function bump(c, ids) {
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200)
-    await c.query(
-      'INSERT INTO evgo_inboxes(account_id) VALUES ? ON DUPLICATE KEY UPDATE version=version+1',
-      [chunk.map((id) => [id])],
-    )
+    await c.query('INSERT INTO evgo_inboxes(account_id) VALUES ? ON DUPLICATE KEY UPDATE version=version+1', [
+      chunk.map((id) => [id]),
+    ])
   }
 }
 async function record(c, old, s, action, file) {
@@ -273,10 +266,7 @@ async function record(c, old, s, action, file) {
     for (const b of s.bookings) {
       const owner = before.get(b.id)?.accountId
       if (owner && owner !== b.accountId) {
-        await c.execute('DELETE FROM evgo_notifications WHERE account_id=? AND booking_id=?', [
-          owner,
-          b.id,
-        ])
+        await c.execute('DELETE FROM evgo_notifications WHERE account_id=? AND booking_id=?', [owner, b.id])
         affected.add(owner)
       }
     }

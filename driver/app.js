@@ -484,16 +484,7 @@ function create() {
           '<small id="arrival">' +
           arrivalLabel() +
           '</small>' +
-          select(
-            'repeat',
-            t('Repeat', 'ထပ်တင်မည်'),
-            [
-              [1, t('Once', 'တစ်ကြိမ်')],
-              [3, t('Daily for 3 days', '၃ ရက်ဆက်တိုက်')],
-              [7, t('Daily for 7 days', '၇ ရက်ဆက်တိုက်')],
-            ],
-            draft.repeat,
-          ),
+          recurrence(draft.repeat, draft.interval),
       ) +
       sticky(yes('prices', 'Set seats & prices', 'ထိုင်ခုံနှင့် စျေးသတ်မှတ်ရန်')),
   )
@@ -556,6 +547,12 @@ function review() {
         caption(draft) +
         line(t('Vehicle', 'ကား'), vehicle + ' · ' + plate) +
         line(t('Departures', 'ခရီးစဉ်အရေအတွက်'), draft.repeat) +
+        (draft.repeat > 1
+          ? line(
+              t('Last departure', 'နောက်ဆုံးခရီးစဉ်'),
+              Schedule.series(draft, draft.repeat, draft.interval).at(-1) || '—',
+            )
+          : '') +
         line(t('Arrival · MMT', 'ရောက်ချိန် · MMT'), Schedule.arrival(draft)),
     ) +
       card(priceList(draft)) +
@@ -645,6 +642,7 @@ function detail() {
             ? '<div class="pale">' + t('Waiting for confirmed passengers', 'ခရီးသည်အတည်ပြုရန် ကျန်သည်') + '</div>'
             : yes('begin:' + d.id, 'Start pickup', 'စတင်ကြိုရန်', 'navigation')
           : yes('statement:' + d.id, 'View statement', 'ငွေရှင်းတမ်းကြည့်ရန်', 'wallet')) +
+      entry('sheetOpen:' + d.id, 'printer', t('Manifest · pickups & drop-offs', 'ခရီးသည် ကြိုပို့စာရင်း')) +
       ridersCard(d) +
       card(section(t('Trip payments', 'လက်ခံရငွေ'), link('collection', t('Details', 'အသေးစိတ်'))) + tripMoney(d)) +
       card(
@@ -1333,6 +1331,7 @@ function render() {
     (view === 'support' ? '' : Safety.history()) +
     screens[view]() +
     (['home', 'trips', 'earn', 'profile'].includes(view) ? nav(true) : '')
+  if (view === 'create') seriesEnd()
   Geo.mount()
   Tracker.sync()
   save()
@@ -1396,6 +1395,12 @@ function act(a, b) {
           prices: { ...D.prices },
           closed: [...D.closed],
         })
+      if (a === 'duplicate')
+        draft.date = Schedule.suggest(
+          S.trips,
+          { ...draft, driver: live.me.subject, car: live.model.driver.car },
+          live.now(),
+        )
       basePrice = draft.prices.B1 || Business.prices(business(), draft).seat
       return go('create')
     case 'swap':
@@ -1447,6 +1452,10 @@ function act(a, b) {
     case 'open':
       previous = view === 'home' ? 'home' : 'trips'
       return openTrip(S.trips.find((d) => d.id === n))
+    case 'sheetOpen':
+    case 'sheetMode':
+    case 'sheetPrint':
+      return TripSheet.handle(a, b)
     case 'manifest':
     case 'detail':
       if (['trips', 'home'].includes(view)) previous = view
@@ -1656,12 +1665,15 @@ document.addEventListener('change', ({ target: o }) => {
   render()
 })
 document.addEventListener('input', ({ target: o }) => {
-  if (view === 'create' && ['from', 'to', 'time', 'date', 'repeat', 'durationMinutes'].includes(o.id)) {
+  if (
+    view === 'create' &&
+    ['from', 'to', 'time', 'date', 'repeat', 'interval', 'durationMinutes'].includes(o.id)
+  ) {
     if (o.id === 'from' || o.id === 'to') {
       setRoute(o.id === 'from' ? o.value : draft.from, o.id === 'to' ? o.value : draft.to)
       return render()
     }
-    draft[o.id] = ['repeat', 'durationMinutes'].includes(o.id) ? Number(o.value) : o.value
+    draft[o.id] = ['repeat', 'interval', 'durationMinutes'].includes(o.id) ? Number(o.value) : o.value
     if ($('#arrival')) $('#arrival').textContent = arrivalLabel()
   }
 })

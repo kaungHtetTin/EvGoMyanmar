@@ -70,8 +70,20 @@ const Finance = (() => {
     const blocked = (wallet.pending + wallet.approved > 0 && wallet.free < amount) || (!apply && delta > 0)
     return { net, prior, paid, advanceIds, amount, blocked, recoveryTrips, recoveryAmount }
   }
+  // Preserve per-rider payments. Redistribute only the excess of an office prepayment.
+  function repricing(rows) {
+    const room = rows.map((r) => r.price + r.extra - r.discount - r.cash)
+    const paid = rows.map((r, i) => Math.min(r.paid, Math.max(0, room[i])))
+    let credit = rows.reduce((n, r, i) => n + r.paid - paid[i], 0)
+    for (let i = 0; i < paid.length && credit; i++) {
+      const used = Math.min(credit, Math.max(0, room[i] - paid[i]))
+      paid[i] += used
+      credit -= used
+    }
+    return { paid, credit, cashConflict: room.some((n) => n < 0) }
+  }
   const target = (r) => r.refundTarget ?? r.paid + r.cash
   const remaining = (r) => Math.max(0, target(r) - (r.refund || 0))
-  return { collections, split, wallet, settlement, target, remaining }
+  return { repricing, collections, split, wallet, settlement, target, remaining }
 })()
 if (typeof module !== 'undefined') module.exports = Finance

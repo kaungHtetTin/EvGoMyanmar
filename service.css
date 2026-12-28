@@ -163,3 +163,100 @@ a.iconbtn {
     color: black;
   }
 }
+.seriesFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.seriesFields label {
+  min-width: 0;
+}
+.seriesFields select {
+  width: 100%;
+}
+.changeTrail {
+  padding: 10px 12px;
+  background: #eff6f4;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.changeTrail summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.changeTrail section {
+  border-top: 1px solid #d8e5e0;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.changeTrail small,
+.runSheet small {
+  display: block;
+  margin: 3px 0;
+  color: #53685f;
+}
+.runSheet {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.runSheet article {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 10px;
+  border-top: 1px solid #dde4e2;
+  padding-top: 9px;
+  break-inside: avoid;
+}
+.runSheet .sheetNote {
+  grid-column: 1/-1;
+}
+.runSheet .dial {
+  display: inline-flex;
+  font-size: 12px;
+  align-items: center;
+  gap: 3px;
+}
+.sheetTools {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.sheetTools .btn {
+  min-height: 34px;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+@media print {
+  body:has(dialog[open] .runSheet)
+    :is(#app, #toast, button, .sheetTools, .dhead, .dialogbody > .between, .syncbar) {
+    display: none !important;
+  }
+  body:has(dialog[open] .runSheet),
+  dialog[open]:has(.runSheet),
+  dialog[open]:has(.runSheet) :is(.dbody, .dialogbody, .runSheet) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    max-width: none !important;
+    width: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  dialog[open]:has(.runSheet)::backdrop {
+    background: white;
+  }
+  .runSheet article {
+    padding: 7px 0;
+    font-size: 10pt;
+  }
+  .runSheet a[target] {
+    display: none;
+  }
+}

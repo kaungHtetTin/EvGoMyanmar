@@ -1899,3 +1899,87 @@ dialog::backdrop {
 .reportNegative strong {
   color: #a62e2b;
 }
+.calendarLayout {
+  display: grid;
+  grid-template-columns: minmax(290px, 31%) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.calendarLayout > *,
+.calendarLayout .panel {
+  min-width: 0;
+}
+.calendarLayout .phead {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.monthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 10px;
+  text-align: center;
+}
+.monthGrid small {
+  padding: 4px 0;
+}
+.calDay {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 50px;
+  border: 1px solid #e2e9e6;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.calDay b {
+  font-size: 10px;
+  color: #007653;
+  background: #dff5ed;
+  border-radius: 6px;
+  min-width: 18px;
+}
+.calDay.today {
+  border-color: #008653;
+}
+.calDay.chosen {
+  color: white;
+  background: #00774c;
+}
+.tripStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.tripStats div {
+  flex: 1 1 88px;
+  background: white;
+  border: 1px solid #dce6e1;
+  border-radius: 9px;
+  padding: 9px;
+}
+.tripStats b {
+  display: block;
+  font-size: 19px;
+}
+.fareChange {
+  background: #eff7f4;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+#customerResults {
+  display: grid;
+  gap: 8px;
+}
+#customerResults .card {
+  padding: 10px;
+}
+@media (max-width: 1050px) {
+  .calendarLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .calDay {
+    min-height: 42px;
+  }
+}

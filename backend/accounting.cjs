@@ -62,7 +62,7 @@ function journal(s) {
   let legacy = 0
   for (const b of s.bookings) {
     const d = trips.get(b.trip)
-    for (const r of b.riders) {
+    for (const r of b.fareCredit ? [...b.riders, b.fareCredit] : b.riders) {
       const key = b.id + '-' + r.seat,
         ref = 'BK-' + key,
         driver = r.cashDriver ?? d?.driver

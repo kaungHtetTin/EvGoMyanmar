@@ -250,6 +250,32 @@ function journey(s, d) {
     taken: taken(s, d),
   }
 }
+function bookingSummary(b, t) {
+  return {
+    trip: t.id,
+    from: t.from,
+    to: t.to,
+    date: t.date,
+    time: t.time,
+    seats: living(b).map((r) => r.seat),
+    total: total(b),
+  }
+}
+function recordChange(original, item, from, to, staff, credit = 0) {
+  const before = bookingSummary(original, from),
+    after = bookingSummary(item, to)
+  if (JSON.stringify(before) === JSON.stringify(after)) return
+  const change = {
+    before,
+    after,
+    delta: after.total - before.total,
+    credit,
+    at: new Date().toISOString(),
+    staff: staff.name,
+  }
+  item.changes = [...(original.changes || []), change]
+  return change
+}
 function issueLinks(b) {
   b.trackingLinks = Object.fromEntries(living(b).map((r) => [r.seat, randomUUID()]))
 }
@@ -332,6 +358,11 @@ function openSOS(s, role, sender, p) {
 function senderView({ note, location, account, ackBy, resolvedBy, ...issue }) {
   return issue
 }
+function publicCredit(credit) {
+  if (!credit) return
+  const { refunds, ...row } = credit
+  return { ...row, refundPayments: refunds.map(({ amount, at }) => ({ amount, at })) }
+}
 function project(s, role, user) {
   const tripsById = new Map(s.trips.map((d) => [d.id, d]))
   const documentFor = (b) => documents(b, tripsById.get(b.trip))
@@ -357,6 +388,8 @@ function project(s, role, user) {
         .reverse()
         .map((b) => ({
           ...documentFor(b),
+          fareCredit: publicCredit(b.fareCredit),
+          changes: b.changes?.map(({ staff, ...x }) => x),
           riders: b.riders.map(({ refunds, cancelReason, ...r }) => ({
             ...r,
             refundPayments: refunds?.map(({ amount, at }) => ({ amount, at })),
@@ -609,16 +642,16 @@ function driver(s, user, a, p) {
     }
     check(Object.values(prices).some(Boolean))
     const id = next(s.trips)
-    for (let i = 0; i < p.repeat; i++) {
-      const date = new Date(p.date + 'T00:00:00Z')
-      date.setUTCDate(date.getUTCDate() + i)
+    const dates = Schedule.series(p, p.repeat, p.interval)
+    check(dates.length, 'Check recurrence interval.')
+    for (const [i, date] of dates.entries()) {
       const candidate = {
         id: id + i,
         durationMinutes: Schedule.duration(p),
         from: p.from,
         to: p.to,
         time: p.time,
-        date: date.toISOString().slice(0, 10),
+        date,
         prices,
         rows: car.rows,
         driver: v.id,
@@ -877,8 +910,8 @@ function office(s, user, a, p) {
     case 'saveExpenseCategory':
     case 'postExpense':
     case 'voidExpense': {
-      const entry=require('./expenses.cjs').change(s,a,p,staff,check)
-      log(s,staff.name,entry.text,entry.details)
+      const entry = require('./expenses.cjs').change(s, a, p, staff, check)
+      log(s, staff.name, entry.text, entry.details)
       return entry.details.expense
     }
     case 'closeDay': {
@@ -966,6 +999,9 @@ function office(s, user, a, p) {
             'Keep all reserved seats available.',
           )
         collision(s, saved)
+        if (old && (old.date !== saved.date || old.time !== saved.time)) {
+          for (const b of bookings(s, old)) recordChange(b, b, old, saved, staff)
+        }
         if (old) handoff(s, old, saved.driver)
         if (old) Object.assign(old, saved)
         else s.trips.push(saved)
@@ -1122,11 +1158,25 @@ function office(s, user, a, p) {
         }
       })
       check(new Set(rows.map((r) => r.seat)).size === rows.length, 'Each seat needs a distinct record.')
-      let discount = s.promos.find((z) => z.active && z.name === x.promo?.toUpperCase())?.amount || 0
+      const retained = old?.promo && old.promo.toUpperCase() === x.promo?.toUpperCase()
+      const promo = s.promos.find((z) => z.active && z.name === x.promo?.toUpperCase())
+      check(!x.promo || retained || promo, 'Promo code is no longer available.')
+      let discount = retained ? living(old).reduce((n, r) => n + r.discount, 0) : promo?.amount || 0
       for (const r of rows.filter((r) => !r.canceled)) {
         r.discount = Math.min(discount, r.price + r.extra)
         discount -= r.discount
       }
+      const active = rows.filter((r) => !r.canceled)
+      const split = Finance.repricing(active)
+      check(!split.cashConflict, 'A cash correction is required before this change.')
+      if (split.credit)
+        check(
+          p.credit === split.credit && allowed('refund') && allowed('payments'),
+          'Review the fare difference with refund staff.',
+        )
+      active.forEach((r, i) => {
+        r.paid = split.paid[i]
+      })
       const item = {
         id: old?.id || next(s.bookings),
         token: old?.token || randomUUID(),
@@ -1141,12 +1191,53 @@ function office(s, user, a, p) {
         riders: rows,
         promo: x.promo,
       }
+      let change
+      if (old) {
+        change = recordChange(old, item, get(s.trips, old.trip), tr, staff, split.credit)
+        if (change && old.fareCredit)
+          check(
+            !Finance.remaining(old.fareCredit),
+            'Complete the outstanding fare refund before making another change.',
+          )
+        if (split.credit) {
+          const value = (old.fareCredit?.paid || 0) + split.credit
+          item.fareCredit = {
+            seat: 'DIFF',
+            name: item.owner,
+            cancelSource: 'Fare difference',
+            canceled: true,
+            paid: value,
+            cash: 0,
+            refundTarget: value,
+            refund: old.fareCredit?.refund || 0,
+            refunds: old.fareCredit?.refunds || [],
+            refundDone: false,
+          }
+        }
+      }
       if (old?.status === 'Confirmed') issueLinks(item)
       if (old) Object.assign(old, item)
       else s.bookings.push(item)
       if (p.total !== undefined && total(item) !== p.total)
         seatConflict('Fare changed. Check seat prices and promo code.')
-      log(s, staff.name, 'Booking saved · BK-' + item.id + ' · TR-' + tr.id)
+      log(
+        s,
+        staff.name,
+        'Booking saved · BK-' +
+          item.id +
+          ' · TR-' +
+          tr.id +
+          (change
+            ? ' · ' +
+              change.before.seats.join(',') +
+              ' → ' +
+              change.after.seats.join(',') +
+              ' · Δ ' +
+              change.delta +
+              ' MMK'
+            : ''),
+        change,
+      )
       return item.id
     }
     case 'accept':
@@ -1257,6 +1348,7 @@ function office(s, user, a, p) {
       )
     }
     case 'saveRefund': {
+      const r = seat === 'DIFF' ? b?.fareCredit : b?.riders.find((x) => x.seat === seat)
       check(
         r?.canceled && valid(p.amount, Finance.remaining(r)) && p.amount > 0,
         'Check the remaining refundable amount.',
@@ -1265,7 +1357,9 @@ function office(s, user, a, p) {
         before = r.refund || 0
       check(
         !s.bookings.some((b) =>
-          b.riders.some((r) => r.refunds?.some((x) => canonical(x.reference) === canonical(ref))),
+          [...b.riders, b.fareCredit].some((r) =>
+            r?.refunds?.some((x) => canonical(x.reference) === canonical(ref)),
+          ),
         ),
         'Refund reference already recorded.',
       )
@@ -1560,4 +1654,4 @@ function command(s, role, user, a, p) {
   validate(s)
   return result
 }
-module.exports = { wallet, project, command, seed, balance, provisionLinks }
+module.exports = { publicCredit, wallet, project, command, seed, balance, provisionLinks }

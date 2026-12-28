@@ -4,7 +4,7 @@ const notifications = require('./notifications.cjs')
 const { roleOf, requireAccess, access, phone, email, name, check, revoke } = require('./auth.cjs')
 const { areas, permissionKeys } = require('./seed.cjs')
 const expenses = require('./expenses.cjs')
-const { project, command, wallet } = require('./domain.cjs')
+const { project, command, wallet, publicCredit } = require('./domain.cjs')
 const { isDeepStrictEqual: equal } = require('node:util')
 const member = (s, u) => (u.kind === 'passenger' ? u : u.subject)
 function model(state, u) {
@@ -83,6 +83,7 @@ function model(state, u) {
   if (!can('payments'))
     result.bookings = result.bookings.map((b) => ({
       ...b,
+      fareCredit: publicCredit(b.fareCredit),
       riders: b.riders.map(({ refunds, ...r }) => ({
         ...r,
         refundPayments: refunds?.map(({ amount, at }) => ({ amount, at })),

@@ -792,7 +792,17 @@ function booking() {
               (done ? '' : link('share', ic('share-2', 16) + t('Share tracking link', 'တည်နေရာ မျှဝေရန်'))),
           )
         : '') +
+      changeSummary(B) +
+      (B.fareCredit
+        ? card(
+            line(t('Fare refund due', 'ကွာခြားငွေပြန်အမ်းရန်'), money(B.fareCredit.paid - B.fareCredit.refund)) +
+              line(t('Refunded', 'အမ်းပြီး'), money(B.fareCredit.refund)),
+          )
+        : '') +
       card(row('<h3>' + t('Passengers', 'ခရီးသည်များ') + '</h3>', '') + riderList(B)) +
+      (Business.route(business(), B)
+        ? btn('bookAgain', t('Book again', 'လက်မှတ်ထပ်မှာရန်'), 'btn secondary')
+        : '') +
       card(
         (!cancel && !done ? entry('sos', 'siren', t('Emergency SOS', 'အရေးပေါ် SOS')) : '') +
           entry('contact', 'headphones', t('Contact office', 'ရုံးကိုဆက်သွယ်ရန်')) +
@@ -1325,6 +1335,37 @@ function act(a, b, el) {
         D.promoCode = ''
       }
       break
+    case 'bookAgain': {
+      if (!Business.route(business(), B)) return toast(t('Route unavailable', 'လမ်းကြောင်းမရှိပါ'))
+      const next = carList
+        .filter(
+          (c) =>
+            c &&
+            availableTrip(c) &&
+            c.from === B.from &&
+            c.to === B.to &&
+            Object.keys(c.prices).filter((k) => c.prices[k] && !c.locked.includes(k)).length >=
+              B.seats.length,
+        )
+        .sort((a, b) => Schedule.start(a) - Schedule.start(b))[0]
+      const riders = Object.fromEntries(
+        B.seats.map((id, i) => {
+          const { name, phone, pickup, drop, pickupPin, dropPin } = B.riders[id]
+          return ['copy' + i, { ...rider(), name, phone, pickup, drop, pickupPin, dropPin }]
+        }),
+      )
+      D = S.d = {
+        ...blank(),
+        from: B.from,
+        to: B.to,
+        count: B.seats.length,
+        date: next?.date || day(1),
+        riders,
+        keepRiders: true,
+        repeatRoute: { from: B.from, to: B.to },
+      }
+      return go('home')
+    }
     case 'popular':
       D.from = Business.active(business()).find((r) => r.to === b)?.from
       D.to = b
@@ -1332,7 +1373,13 @@ function act(a, b, el) {
       if (!Business.route(business(), D)) return toast(t('Choose an open route', 'လမ်းကြောင်း ရွေးပါ'))
       period = 0
       D.seats = []
+      if (D.keepRiders && D.repeatRoute && (D.from !== D.repeatRoute.from || D.to !== D.repeatRoute.to))
+        for (const r of Object.values(D.riders)) {
+          r.pickup = r.drop = ''
+          r.pickupPin = r.dropPin = null
+        }
       if (!D.keepRiders) D.riders = {}
+      delete D.repeatRoute
       D.keepRiders = false
       D.promoCode = ''
       D.promo = D.parcels = 0
@@ -1670,6 +1717,8 @@ function adapt(b, c, slips) {
     onHold: c.onHold && stage >= 0,
     ticketNo: b.ticketNo,
     receiptNo: b.receiptNo,
+    changes: b.changes,
+    fareCredit: b.fareCredit,
     refundRows: b.riders.filter((r) => r.canceled && r.paid + r.cash > 0),
     id: b.id,
     links: b.trackingLinks || {},

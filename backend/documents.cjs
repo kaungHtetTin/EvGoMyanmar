@@ -25,8 +25,9 @@ function documents(b, trip) {
       b.confirmedAt,
       active.map((r) => [r.seat, r.name, r.price, r.extra, r.discount]),
     ])
-  if (b.riders.some((r) => r.paid + r.cash > 0))
+  if (b.fareCredit || b.riders.some((r) => r.paid + r.cash > 0))
     booking.receiptNo = code('RC', [
+      ...(b.fareCredit ? [[b.fareCredit.paid, b.fareCredit.refund]] : []),
       b.riders.map((r) => [
         r.seat,
         r.name,

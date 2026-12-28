@@ -286,10 +286,11 @@ function travelDocument(b, d, car, driver, slips, receipt) {
   const collected = (r) => r.paid + r.cash
   const total = sum(active, fare),
     balance = total - sum(active, collected)
-  const gross = sum(b.riders, collected),
-    returned = sum(b.riders, (r) => r.refund || 0)
+  const financialRows = b.fareCredit ? [...b.riders, b.fareCredit] : b.riders
+  const gross = sum(financialRows, collected),
+    returned = sum(financialRows, (r) => r.refund || 0)
   const pending = sum(
-    b.riders.filter((r) => r.canceled),
+    financialRows.filter((r) => r.canceled),
     (r) => (r.refundTarget ?? collected(r)) - (r.refund || 0),
   )
   const finished = d.status === 'Completed' || active.every((r) => ['dropped', 'absent'].includes(r.state))
@@ -297,7 +298,7 @@ function travelDocument(b, d, car, driver, slips, receipt) {
   const amount = (label, value) => row(label, money(value))
   const when = (at) => (at ? '<small>' + stamp(at) + '</small>' : '')
   const verified = slips.filter((x) => x.booking === b.id && x.status === 'Verified')
-  const paid = sum(b.riders, (r) => r.paid)
+  const paid = sum(financialRows, (r) => r.paid)
   const transactions = () => {
     let out =
       sum(verified, (x) => x.amount) === paid
@@ -309,7 +310,7 @@ function travelDocument(b, d, car, driver, slips, receipt) {
       if (r.cash) out += amount(t('Cash', 'ငွေသား') + ' · ' + esc(r.seat) + when(r.recorded), r.cash)
     }
     out += amount(t('Total received', 'လက်ခံငွေ စုစုပေါင်း'), gross)
-    for (const r of b.riders) {
+    for (const r of financialRows) {
       const refunds = r.refundPayments || r.refunds || []
       const label = t('Refund', 'အမ်းငွေ') + ' · ' + esc(r.seat)
       if (r.refund)
@@ -407,3 +408,210 @@ async function printDocument() {
     toast(t('Reconnect to check this document.', 'အင်တာနက် ပြန်ချိတ်ပြီး စစ်ပါ။'))
   }
 }
+
+// Office and Driver use the same recurrence controls and the same Myanmar day boundaries.
+function recurrence(count = 1, interval = 1) {
+  return (
+    '<div class="seriesFields">' +
+    select(
+      'repeat',
+      t('Departures', 'ခရီးစဉ်အရေအတွက်'),
+      Array.from({ length: 31 }, (_, i) => [i + 1, i ? String(i + 1) : t('Once', 'တစ်ကြိမ်')]),
+      count,
+    ) +
+    select(
+      'interval',
+      t('Repeat every', 'အကြိမ်ကြားကာလ'),
+      [1, 2, 3, 4, 5, 6, 7, 14, 21, 28].map((n) => [
+        n,
+        n === 1 ? t('Day', 'နေ့စဉ်') : n === 7 ? t('Week', 'အပတ်စဉ်') : n + t(' days', ' ရက်'),
+      ]),
+      interval,
+    ) +
+    '</div><small id="seriesEnd"></small>'
+  )
+}
+function seriesEnd() {
+  const hint = $('#seriesEnd')
+  if (!hint) return
+  const dates = Schedule.series(
+    { date: value('date'), time: value('time') },
+    +value('repeat'),
+    +value('interval'),
+  )
+  hint.textContent = dates.length > 1 ? t('Last departure · ', 'နောက်ဆုံးခရီးစဉ် · ') + dates.at(-1) : ''
+}
+document.addEventListener('input', seriesEnd)
+
+function changeSummary(b, office = false) {
+  if (!b.changes?.length) return ''
+  const describe = (x) =>
+    'TR-' +
+    x.trip +
+    ' · ' +
+    esc(x.from) +
+    ' → ' +
+    esc(x.to) +
+    ' · ' +
+    x.date +
+    ' ' +
+    x.time +
+    ' · ' +
+    x.seats.join(', ') +
+    ' · ' +
+    money(x.total)
+  return (
+    '<details class="changeTrail"><summary>' +
+    t('Booking changes', 'ပြောင်းလဲမှုမှတ်တမ်း') +
+    ' · ' +
+    b.changes.length +
+    '</summary>' +
+    [...b.changes]
+      .reverse()
+      .map(
+        (x) =>
+          '<section><b>' +
+          Schedule.day(0, Date.parse(x.at)) +
+          (office ? ' · ' + esc(x.staff) : '') +
+          ' · ' +
+          (x.delta > 0 ? '+' : '') +
+          money(x.delta) +
+          '</b><small>' +
+          describe(x.before) +
+          '</small><small>→ ' +
+          describe(x.after) +
+          '</small></section>',
+      )
+      .join('') +
+    '</details>'
+  )
+}
+
+const TripSheet = (() => {
+  let current, mode, revision
+  const title = () => t('Passenger manifest', 'ခရီးသည်စာရင်း')
+  function show(id, tab = 0) {
+    const office = live.role === 'office'
+    if (office && (!can('bookings') || !can('trips'))) return denied()
+    const m = live.model,
+      d = m.trips.find((x) => x.id === id)
+    if (!d || !['Scheduled', 'Active', 'Completed'].includes(d.status)) return dlg.close()
+    const rows = office
+      ? m.bookings
+          .filter((b) => b.trip === id && b.status === 'Confirmed')
+          .flatMap((b) =>
+            b.riders
+              .filter((r) => !r.canceled)
+              .map((r) => ({
+                ...r,
+                booking: b.id,
+                hold: m.slips.some((x) => x.booking === b.id && x.status === 'Pending'),
+              })),
+          )
+      : [...d.riders]
+    const driver = office ? m.drivers.find((x) => x.id === d.driver) : m.driver
+    const vehicle = office ? m.cars.find((x) => x.id === d.car) : d.vehicle
+    current = id
+    mode = tab
+    revision = live.revision
+    const labels = [t('Seats', 'ခုံ'), t('Pickups', 'ကြိုရန်'), t('Drop-offs', 'ပို့ရန်')]
+    const key = ['seat', 'pickup', 'drop'][mode]
+    rows.sort((a, b) => String(a[key]).localeCompare(String(b[key])) || a.seat.localeCompare(b.seat))
+    const stop = (r, pickup) => {
+      const address = pickup ? r.pickup : r.drop,
+        point = pickup ? r.pin : r.end
+      return (
+        '<div><small>' +
+        (pickup ? t('Pickup', 'ကြိုရန်') : t('Drop-off', 'ပို့ရန်')) +
+        '</small>' +
+        esc(address) +
+        ' ' +
+        mapLink(point, t('Map', 'မြေပုံ')) +
+        '</div>'
+      )
+    }
+    const sheet =
+      '<section class="runSheet"><h3>' +
+      esc(m.business.brand) +
+      ' · TR-' +
+      id +
+      ' · ' +
+      esc(d.from) +
+      ' → ' +
+      esc(d.to) +
+      '</h3>' +
+      '<p>' +
+      d.date +
+      ' · ' +
+      d.time +
+      ' · ' +
+      esc(driver.name) +
+      ' · ' +
+      esc(vehicle.plate) +
+      ' · ' +
+      rows.length +
+      ' ' +
+      t('confirmed', 'အတည်ပြုပြီး') +
+      '</p>' +
+      '<div class="sheetTools">' +
+      labels.map((l, i) => btn('sheetMode:' + i, l, i === tab ? 'btn' : 'btn secondary')).join('') +
+      '</div><strong>' +
+      labels[tab] +
+      '</strong>' +
+      (rows
+        .map(
+          (r) =>
+            '<article><div><b>' +
+            r.seat +
+            ' · ' +
+            esc(r.name) +
+            '</b> ' +
+            telephone(r.phone) +
+            '<small>BK-' +
+            r.booking +
+            ' · ' +
+            esc(r.state || 'waiting') +
+            '</small></div>' +
+            (tab === 2 ? '' : stop(r, true)) +
+            (tab === 1 ? '' : stop(r, false)) +
+            '<div><small>' +
+            t('Balance', 'ကျန်ငွေ') +
+            '</small>' +
+            (r.state === 'absent'
+              ? '—'
+              : r.hold
+                ? t('Check transfer', 'ငွေလွှဲစစ်ရန်')
+                : money(r.price + r.extra - r.discount - r.paid - r.cash)) +
+            (r.parcelCount ? '<small>' + t('Parcels', 'ပါဆယ်') + ' × ' + r.parcelCount + '</small>' : '') +
+            '</div>' +
+            (r.note ? '<small class="sheetNote">' + esc(r.note) + '</small>' : '') +
+            '</article>',
+        )
+        .join('') || '<p>' + t('No confirmed passengers', 'အတည်ပြုပြီး ခရီးသည်မရှိပါ') + '</p>') +
+      (rows.length && (!office || can('export'))
+        ? btn('sheetPrint', t('Print / Save PDF', 'ပုံနှိပ် / PDF'))
+        : '') +
+      '</section>'
+    if (dlg.open) dlg.close()
+    popup(title(), sheet, '', true)
+  }
+  async function handle(a, b) {
+    if (a === 'sheetOpen') return show(+b)
+    if (!dlg.open || !dlg.querySelector('.runSheet')) return
+    if (a === 'sheetMode') return show(current, +b)
+    if (a !== 'sheetPrint' || (live.role === 'office' && !can('export'))) return
+    try {
+      const fresh = await live.fetch({})
+      if (!dlg.open || !dlg.querySelector('.runSheet')) return
+      if (fresh.revision !== revision) {
+        dlg.close()
+        live.apply(fresh, false, true)
+        return toast(t('Trip updated. Reopen the manifest.', 'ခရီးစဉ်ပြောင်းသွားသည်။ စာရင်းပြန်ဖွင့်ပါ။'))
+      }
+      window.print()
+    } catch {
+      return toast(t('Reconnect before printing', 'အင်တာနက်ပြန်ချိတ်ပါ'))
+    }
+  }
+  return { handle }
+})()
