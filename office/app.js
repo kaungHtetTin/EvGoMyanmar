@@ -465,8 +465,8 @@ function chart() {
     vals = arr.map((a) => a.gross),
     step = Math.max(1, Math.ceil(Math.max(...vals) / 400000)) * 100000
   return panel(
-    t('Revenue overview', 'ရငွေပြဇယား'),
-    `<div class="chartbody"><div class="amount">${fmt(sum(arr, (r) => r.gross))} <small>MMK</small></div><div class="chart">${[4, 3, 2, 1, 0].map((n) => `<div class="gridline" style="top:${100 - n * 25}%"><span>${n ? fmt((step * n) / 1000) + 'k' : '0'}</span></div>`).join('')}${plot(vals)}${arr
+    `${t('Revenue overview', 'ရငွေပြဇယား')} <span class="amount">${fmt(sum(arr, (r) => r.gross))} <small>MMK</small></span>`,
+    `<div class="chartbody"><div class="chart">${[4, 3, 2, 1, 0].map((n) => `<div class="gridline" style="top:${100 - n * 25}%"><span>${n ? fmt((step * n) / 1000) + 'k' : '0'}</span></div>`).join('')}${plot(vals)}${arr
       .map((a, i) => {
         const show =
           period === 7 || i === period - 1 || (i % Math.ceil(period / 6) === 0 && i < period - 3)
@@ -577,14 +577,32 @@ function filtered(list, fn) {
     (v) => (!filter || v.status === filter) && (!q || String(fn(v)).toLowerCase().includes(q)),
   )
 }
+function directoryPage(description, actions, list, show, opts = [], addon = '') {
+  const count = `<span class="num">${list.length}</span>`
+  return (
+    listHeader(
+      title(view) + ' ' + count,
+      description,
+      `<div class="directoryTools">${directoryFilters(opts, addon)}${actions}</div>`,
+    ) + `<section class="card panel directory">${directoryRows(list, show)}</section>`
+  )
+}
+function directoryFilters(opts, addon) {
+  return `<div class="filters">${addon}${opts.length ? select('filter', '', [['', t('All statuses', 'အားလုံး')], ...opts.map((v) => [v, t(v, statusMap[v] || v)])], filter) : ''}<input type="search" id="query" aria-label="Filter" placeholder="${t('Filter…', 'ရှာရန်')}" value="${esc(query)}"></div>`
+}
+function directoryRows(list, show) {
+  return (
+    show(list.slice(0, limit)) +
+    (list.length > limit
+      ? `<div class="center pad">${secondary('more', t('Show more', 'ထပ်ကြည့်ရန်'))}</div>`
+      : '')
+  )
+}
 function directory(title, list, show, opts = [], addon = '') {
   return panel(
     `${title} <span class="num">${list.length}</span>`,
-    show(list.slice(0, limit)) +
-      (list.length > limit
-        ? `<div class="center pad">${secondary('more', t('Show more', 'ထပ်ကြည့်ရန်'))}</div>`
-        : ''),
-    `<div class="filters">${addon}${opts.length ? select('filter', '', [['', t('All statuses', 'အားလုံး')], ...opts.map((v) => [v, t(v, statusMap[v] || v)])], filter) : ''}<input type="search" id="query" aria-label="Filter" placeholder="${t('Filter…', 'ရှာရန်')}" value="${esc(query)}"></div>`,
+    directoryRows(list, show),
+    directoryFilters(opts, addon),
   )
 }
 const driverOpts = () =>
@@ -596,59 +614,47 @@ const vehicleOpts = (d) =>
     .filter((v) => v.active && !S.drivers.some((x) => x.car === v.id && x !== d))
     .map((v) => [v.id, v.plate + ' · ' + v.model])
 function drivers() {
-  return (
-    listHeader(
-      title(view),
-      t('Verify drivers and assign vehicles', 'ယာဉ်မောင်းအတည်ပြုပြီး ကားချိတ်ရန်'),
-      can('driver') ? action('newDriver', t('Add driver', 'ယာဉ်မောင်းထည့်ရန်')) : '',
-    ) +
-    directory(
-      title(view),
-      filtered([...S.drivers].reverse(), (d) => [d.name, d.phone, car(d.car)?.plate]),
-      (list) =>
-        table(
-          t(
-            ['Driver', 'Vehicle', 'Commission', 'Status', ''],
-            ['ယာဉ်မောင်း', 'ကား', 'ကော်မရှင်', 'အခြေအနေ', ''],
-          ),
-          list.map((d) => [
-            person(d),
-            d.car ? esc(car(d.car).plate) : '—',
-            (d.rate ?? S.rate) + '%',
-            holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status),
-            more('driver:' + d.id, d.status === 'Pending' ? t('Review', 'စစ်ရန်') : t('Details', 'အသေးစိတ်')),
-          ]),
+  return directoryPage(
+    t('Verify drivers and assign vehicles', 'ယာဉ်မောင်းအတည်ပြုပြီး ကားချိတ်ရန်'),
+    can('driver') ? action('newDriver', t('Add driver', 'ယာဉ်မောင်းထည့်ရန်')) : '',
+    filtered([...S.drivers].reverse(), (d) => [d.name, d.phone, car(d.car)?.plate]),
+    (list) =>
+      table(
+        t(
+          ['Driver', 'Vehicle', 'Commission', 'Status', ''],
+          ['ယာဉ်မောင်း', 'ကား', 'ကော်မရှင်', 'အခြေအနေ', ''],
         ),
-      ['Pending', 'Approved', 'Re-upload', 'Rejected', 'Suspended', 'Banned'],
-    )
+        list.map((d) => [
+          person(d),
+          d.car ? esc(car(d.car).plate) : '—',
+          (d.rate ?? S.rate) + '%',
+          holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status),
+          more('driver:' + d.id, d.status === 'Pending' ? t('Review', 'စစ်ရန်') : t('Details', 'အသေးစိတ်')),
+        ]),
+      ),
+    ['Pending', 'Approved', 'Re-upload', 'Rejected', 'Suspended', 'Banned'],
   )
 }
 function cars() {
-  return (
-    listHeader(
-      title(view),
-      t('Seat layouts and driver assignments', 'ထိုင်ခုံပုံစံနှင့် ယာဉ်မောင်းချိတ်ဆက်မှု'),
-      can('car') ? action('car:0', t('Add vehicle', 'ကားထည့်ရန်')) : '',
-    ) +
-    directory(
-      title(view),
-      filtered(S.cars, (v) => [v.model, v.plate]),
-      (list) =>
-        table(
-          t(
-            ['Vehicle', 'Plate', 'Color', 'Seats', 'Driver', ''],
-            ['ကား', 'နံပါတ်', 'အရောင်', 'ခုံ', 'ယာဉ်မောင်း', ''],
-          ),
-          list.map((v) => [
-            sub(esc(v.model), v.active ? 'Active' : 'Disabled'),
-            esc(v.plate),
-            esc(v.color),
-            layoutFor(v.rows).length,
-            esc(S.drivers.find((d) => d.car === v.id)?.name || '—'),
-            link('car:' + v.id, t('Layout & edit', 'ပြင်ရန်')),
-          ]),
+  return directoryPage(
+    t('Seat layouts and driver assignments', 'ထိုင်ခုံပုံစံနှင့် ယာဉ်မောင်းချိတ်ဆက်မှု'),
+    can('car') ? action('car:0', t('Add vehicle', 'ကားထည့်ရန်')) : '',
+    filtered(S.cars, (v) => [v.model, v.plate]),
+    (list) =>
+      table(
+        t(
+          ['Vehicle', 'Plate', 'Color', 'Seats', 'Driver', ''],
+          ['ကား', 'နံပါတ်', 'အရောင်', 'ခုံ', 'ယာဉ်မောင်း', ''],
         ),
-    )
+        list.map((v) => [
+          sub(esc(v.model), v.active ? 'Active' : 'Disabled'),
+          esc(v.plate),
+          esc(v.color),
+          layoutFor(v.rows).length,
+          esc(S.drivers.find((d) => d.car === v.id)?.name || '—'),
+          link('car:' + v.id, t('Layout & edit', 'ပြင်ရန်')),
+        ]),
+      ),
   )
 }
 function trips() {
@@ -656,20 +662,19 @@ function trips() {
     [...S.trips].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
     (d) => [d.id, d.from, d.to, drv(d.driver).name, car(d.car).plate, d.date],
   )
-  return (
-    listHeader(
-      title(view),
-      t('Publish trips and review driver submissions', 'ခရီးစဉ်တင်ရန်နှင့် စစ်ဆေးရန်'),
-      actrow(newTrip(), newBooking()),
-    ) +
-    directory(title(view), list, tripTable, [
+  return directoryPage(
+    t('Publish trips and review driver submissions', 'ခရီးစဉ်တင်ရန်နှင့် စစ်ဆေးရန်'),
+    actrow(newTrip(), newBooking()),
+    list,
+    tripTable,
+    [
       'Pending',
       'Scheduled',
       'Active',
       'Completed',
       'Cancelled',
       'Rejected',
-    ])
+    ],
   )
 }
 function bookingTable(list) {
@@ -695,20 +700,18 @@ function bookingTable(list) {
   )
 }
 function bookings() {
-  return (
-    listHeader(title(view), t('App and phone reservations', 'ဖုန်းနှင့် အက်ပ်မှ လက်မှတ်များ'), newBooking()) +
-    directory(
-      title(view),
-      filtered([...S.bookings].reverse(), (b) => [
-        b.id,
-        b.owner,
-        b.phone,
-        b.trip,
-        b.riders.map((r) => [r.name, r.phone]),
-      ]),
-      bookingTable,
-      ['Pending', 'Confirmed', 'Cancelled'],
-    )
+  return directoryPage(
+    t('App and phone reservations', 'ဖုန်းနှင့် အက်ပ်မှ လက်မှတ်များ'),
+    newBooking(),
+    filtered([...S.bookings].reverse(), (b) => [
+      b.id,
+      b.owner,
+      b.phone,
+      b.trip,
+      b.riders.map((r) => [r.name, r.phone]),
+    ]),
+    bookingTable,
+    ['Pending', 'Confirmed', 'Cancelled'],
   )
 }
 function passengers() {
@@ -717,22 +720,20 @@ function passengers() {
   return [...unique.values()]
 }
 function people() {
-  return (
-    listHeader(title(view), t('Profiles and trip history', 'ခရီးသည်နှင့် မှတ်တမ်းများ')) +
-    directory(
-      title(view),
-      filtered(passengers(), (r) => [r.name, r.phone]),
-      (list) =>
-        table(
-          t(['Passenger', 'Trips', 'Status', ''], ['ခရီးသည်', 'ခရီးစဉ်', 'အခြေအနေ', '']),
-          list.map((r) => [
-            person(r),
-            passengerHistory(r.phone).length,
-            badge(S.blocked[r.phone] || 'Active'),
-            more('passenger:' + r.phone, t('Profile', 'ကိုယ်ရေး')),
-          ]),
-        ),
-    )
+  return directoryPage(
+    t('Profiles and trip history', 'ခရီးသည်နှင့် မှတ်တမ်းများ'),
+    '',
+    filtered(passengers(), (r) => [r.name, r.phone]),
+    (list) =>
+      table(
+        t(['Passenger', 'Trips', 'Status', ''], ['ခရီးသည်', 'ခရီးစဉ်', 'အခြေအနေ', '']),
+        list.map((r) => [
+          person(r),
+          passengerHistory(r.phone).length,
+          badge(S.blocked[r.phone] || 'Active'),
+          more('passenger:' + r.phone, t('Profile', 'ကိုယ်ရေး')),
+        ]),
+      ),
   )
 }
 const passengerHistory = (phone) =>
@@ -1183,7 +1184,7 @@ function reportRows(data) {
 function settings() {
   return (
     listHeader(title(view), t('Office preferences', 'ရုံးစီမံရန်')) +
-    `<div class="even"><div class="stack">${card(`<h3>${t('Commission & pricing', 'ကော်မရှင်နှင့်စျေးနှုန်း')}</h3>` + num('rate', t('Default commission (%)', 'မူလကော်မရှင် (%)'), S.rate) + info(t('Applies to new trips. Set an individual override in Drivers.', 'ခရီးအသစ်များအတွက်သာ။ ယာဉ်မောင်းအလိုက် သီးခြားသတ်မှတ်နိုင်သည်။')) + entry('go:drivers', 'users', t('Driver rates', 'ယာဉ်မောင်းအလိုက်')) + fields(num('min', t('Min fare (0 = off)', 'အနိမ့်ဆုံး (0 ပိတ်)'), S.min), num('max', t('Max fare (0 = off)', 'အမြင့်ဆုံး (0 ပိတ်)'), S.max)) + btn('saveRate', t('Save pricing', 'စျေးနှုန်းသိမ်းရန်')))}${card(entry('methods', 'credit-card', t('Payment methods', 'ငွေလက်ခံနည်းများ')) + entry('promo', 'ticket-percent', t('Promo codes', 'လျှော့စျေးကုဒ်များ')))}</div>${card(`<h3>${t('Policies & contacts', 'စည်းမျဉ်းနှင့်ဆက်သွယ်ရန်')}</h3>` + area('rules', t('Rules and cancellations', 'စည်းကမ်းနှင့် ပယ်ဖျက်ခြင်း'), S.rules) + area('refunds', t('Refund policy', 'ငွေပြန်အမ်းမူဝါဒ'), S.refunds) + field('support', t('Support phone', 'အကူအညီဖုန်း'), S.support) + field('emergency', t('Emergency phone', 'အရေးပေါ်ဖုန်း'), S.emergency) + btn('savePolicies', t('Save changes', 'သိမ်းရန်')))}</div>`
+    `<div class="even"><div class="stack">${card(`<h3>${t('Commission & pricing', 'ကော်မရှင်နှင့်စျေးနှုန်း')}</h3>` + num('rate', t('Default commission (%)', 'မူလကော်မရှင် (%)'), S.rate) + info(t('Applies to new trips. Set an individual override in Drivers.', 'ခရီးအသစ်များအတွက်သာ။ ယာဉ်မောင်းအလိုက် သီးခြားသတ်မှတ်နိုင်သည်။')) + entry('go:drivers', 'users', t('Driver rates', 'ယာဉ်မောင်းအလိုက်')) + fields(num('min', t('Min fare (0 = off)', 'အနိမ့်ဆုံး (0 ပိတ်)'), S.min), num('max', t('Max fare (0 = off)', 'အမြင့်ဆုံး (0 ပိတ်)'), S.max)) + btn('saveRate', t('Save pricing', 'စျေးနှုန်းသိမ်းရန်')))}${card(entry('methods', 'credit-card', t('Payment methods', 'ငွေလက်ခံနည်းများ')) + entry('promo', 'ticket-percent', t('Promo codes', 'လျှော့စျေးကုဒ်များ')))}</div>${card(`<h3>${t('Policies & contacts', 'စည်းမျဉ်းနှင့်ဆက်သွယ်ရန်')}</h3>` + area('rules', t('Rules and cancellations', 'စည်းကမ်းနှင့် ပယ်ဖျက်ခြင်း'), S.rules) + area('refunds', t('Refund policy', 'ငွေပြန်အမ်းမူဝါဒ'), S.refunds) + fields(field('support', t('Support phone', 'အကူအညီဖုန်း'), S.support), field('emergency', t('Emergency phone', 'အရေးပေါ်ဖုန်း'), S.emergency)) + btn('savePolicies', t('Save changes', 'သိမ်းရန်')))}</div>`
   )
 }
 function staff() {
@@ -1229,21 +1230,19 @@ function staff() {
   )
 }
 function activity() {
-  return (
-    listHeader(title(view), t('Account activity and financial changes', 'အကောင့်နှင့် ငွေစာရင်းမှတ်တမ်း')) +
-    directory(
-      title(view),
-      filtered(S.logs, (l) => [l.user, l.text, l.actorId || '', l.action || '']),
-      (list) =>
-        table(
-          t(['Date & time', 'Staff', 'Action'], ['နေ့နှင့်အချိန်', 'ဝန်ထမ်း', 'လုပ်ဆောင်ချက်']),
-          list.map((l) => [
-            esc(l.at),
-            sub(esc(l.user), l.actorId ? esc(l.kind) + ' #' + l.actorId : ''),
-            esc(l.text),
-          ]),
-        ),
-    )
+  return directoryPage(
+    t('Account activity and financial changes', 'အကောင့်နှင့် ငွေစာရင်းမှတ်တမ်း'),
+    '',
+    filtered(S.logs, (l) => [l.user, l.text, l.actorId || '', l.action || '']),
+    (list) =>
+      table(
+        t(['Date & time', 'Staff', 'Action'], ['နေ့နှင့်အချိန်', 'ဝန်ထမ်း', 'လုပ်ဆောင်ချက်']),
+        list.map((l) => [
+          esc(l.at),
+          sub(esc(l.user), l.actorId ? esc(l.kind) + ' #' + l.actorId : ''),
+          esc(l.text),
+        ]),
+      ),
   )
 }
 function support() {
@@ -1426,7 +1425,8 @@ function tripForm() {
     opts = cities.map((c) => [c, c])
   popup(
     t(d.id ? 'Review trip' : 'New trip', d.id ? 'ခရီးစဉ်စစ်ရန်' : 'ခရီးစဉ်အသစ်'),
-    select('who', t('Driver & vehicle', 'ယာဉ်မောင်းနှင့်ကား'), driverOpts(), d.driver) +
+    '<div class="tripEditor"><div class="stack">' +
+      select('who', t('Driver & vehicle', 'ယာဉ်မောင်းနှင့်ကား'), driverOpts(), d.driver) +
       fields(
         select('from', t('From', 'ထွက်ခွာရာ'), opts, d.from),
         select('to', t('To', 'သွားမည့်နေရာ'), opts, d.to),
@@ -1447,8 +1447,7 @@ function tripForm() {
             1,
           )
         : '') +
-      rule +
-      `<div id="prices">${priceEditor()}</div>`,
+      `</div><div id="prices">${priceEditor()}</div></div>`,
     actrow(
       d.id && d.status === 'Pending' ? danger('rejectTrip:' + d.id, t('Reject', 'ငြင်းရန်')) : '',
       btn(
@@ -2024,7 +2023,7 @@ function render() {
   document.documentElement.lang = S.my ? 'my' : 'en'
   if (!can(view)) view = areas.find(can)
   app.innerHTML =
-    sidebar() + `<div class="work">${live.bar()}${header()}<main>${pages[view]()}</main></div>`
+    sidebar() + `<div class="work">${live.bar()}${header()}<main data-page="${view}">${pages[view]()}</main></div>`
   if (view === 'map') Geo.mount({ role: 'office', trip: mapTrip })
   save()
 }

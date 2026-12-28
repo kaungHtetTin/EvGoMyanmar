@@ -6,9 +6,9 @@
   --shadow: 0 2px 4px #10253d04, 0 1px 2px #10253d03;
   --corner-lg: 12px;
   --corner: 8px;
-  --touch: 34px;
+  --touch: 31px;
   --gutter: clamp(14px, 1.4vw, 26px);
-  --space: 12px;
+  --space: 9px;
 }
 body {
   background: #f5f7fa;
@@ -22,7 +22,7 @@ button,
   touch-action: manipulation;
 }
 .btn {
-  padding: 6px 12px;
+  padding: 5px 10px;
   min-height: var(--touch);
   font-size: 13px;
   white-space: nowrap;
@@ -402,8 +402,8 @@ main {
   flex-direction: column;
 }
 .phead {
-  padding: 8px 14px;
-  min-height: 44px;
+  padding: 5px 12px;
+  min-height: 36px;
   flex-wrap: wrap;
 }
 .phead h3 {
@@ -429,7 +429,7 @@ main {
   justify-content: flex-start;
   gap: 12px;
   border-top: 1px solid var(--line);
-  min-height: 43px;
+  min-height: 37px;
 }
 .qitem .tile {
   width: 28px;
@@ -457,12 +457,13 @@ td > .iconbtn {
   padding: 0 14px 31px;
 }
 .amount {
-  font-size: 23px;
-  margin: 2px 0 0;
+  font-size: 17px;
+  color: var(--green);
+  margin: 0;
 }
 .chart {
   position: relative;
-  height: 110px;
+  height: 101px;
   margin: 15px 18px 6px 48px;
 }
 .plot {
@@ -523,7 +524,7 @@ input,
 select,
 textarea {
   min-height: var(--touch);
-  padding-block: 6px;
+  padding-block: 4px;
   border-radius: 9px;
   max-width: 100%;
   font-size: 13px;
@@ -531,7 +532,7 @@ textarea {
 }
 label :is(input, select, textarea) {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   font-weight: 450;
 }
 label {
@@ -544,7 +545,7 @@ textarea {
   width: 100%;
   font-family: inherit;
   resize: vertical;
-  min-height: 96px;
+  min-height: 72px;
   border: 1px solid #d6dce2;
   padding: 10px 12px;
 }
@@ -552,7 +553,7 @@ textarea {
 .filters input {
   font-size: 12px;
   margin: 0;
-  min-height: 34px;
+  min-height: 31px;
   width: auto;
   padding: 5px 10px;
   cursor: pointer;
@@ -576,7 +577,7 @@ table {
 td,
 th {
   border-top: 1px solid #e9edf1;
-  padding: 5px 10px;
+  padding: 3px 9px;
 }
 td:first-child,
 th:first-child {
@@ -587,7 +588,7 @@ th {
   color: #66748a;
   font-size: 11.5px;
   font-weight: 570;
-  padding-block: 7px;
+  padding-block: 5px;
 }
 td:last-child,
 th:last-child {
@@ -658,7 +659,7 @@ progress::-webkit-progress-value {
 .tag {
   border-radius: 20px;
   font-size: 11.5px;
-  padding: 4px 9px;
+  padding: 2px 7px;
   gap: 6px;
 }
 .tag i {
@@ -693,7 +694,7 @@ progress::-webkit-progress-value {
   margin-top: 4px;
 }
 .empty {
-  padding: 28px;
+  padding: 16px;
   font-size: 13px;
   display: grid;
   gap: 10px;
@@ -725,7 +726,7 @@ dialog::backdrop {
 .dfoot {
   background: white;
   position: sticky;
-  padding: 10px 15px;
+  padding: 7px 12px;
   z-index: 3;
 }
 .dhead {
@@ -738,7 +739,7 @@ dialog::backdrop {
   text-align: right;
 }
 .dbody {
-  padding: 15px;
+  padding: 12px;
   gap: var(--space);
 }
 .dbody .path {
@@ -760,7 +761,7 @@ dialog::backdrop {
 .priceGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 7px 10px;
 }
 .priceGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -780,14 +781,14 @@ dialog::backdrop {
 }
 .hint,
 .slip {
-  padding: 14px;
-  border-radius: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
   background: #eaf8f2;
   font-size: 13px;
   color: #0b6448;
 }
 .slip {
-  padding: 24px;
+  padding: 12px;
   display: grid;
   gap: 12px;
   text-align: center;
@@ -809,7 +810,7 @@ dialog::backdrop {
 }
 .entry {
   text-align: left;
-  min-height: 42px;
+  min-height: 34px;
   width: 100%;
 }
 .entry .row {
@@ -826,7 +827,7 @@ dialog::backdrop {
 }
 .cabin {
   width: 100%;
-  padding: 18px 25px;
+  padding: 10px 18px 14px;
 }
 .receipt {
   max-width: 100%;
@@ -860,7 +861,7 @@ dialog::backdrop {
   overflow: auto;
 }
 .tabs button {
-  padding: 7px 11px;
+  padding: 5px 10px;
   white-space: nowrap;
   border-radius: 9px;
   color: var(--muted);
@@ -875,7 +876,7 @@ dialog::backdrop {
   box-shadow: none;
 }
 .pad {
-  padding: 11px 14px;
+  padding: 8px 12px;
 }
 .settlementFoot {
   border-top: 1px solid var(--line);
@@ -884,7 +885,7 @@ dialog::backdrop {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: var(--space);
-  padding: 4px 14px 14px;
+  padding: 0 12px 9px;
 }
 .summary b {
   font-size: 18px;
@@ -958,7 +959,7 @@ dialog::backdrop {
 @media (max-width: 1160px) {
   :root {
     --sidebar: 196px;
-    --space: 10px;
+    --space: 8px;
   }
   .brandbox {
     padding: 0 14px;
@@ -1085,12 +1086,12 @@ dialog::backdrop {
     display: none;
   }
   tr {
-    padding: 9px 11px;
+    padding: 7px 10px;
     border-top: 1px solid var(--line);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px 11px;
+    gap: 4px 10px;
   }
   td,
   td:first-child,
@@ -1283,7 +1284,7 @@ dialog::backdrop {
     padding-bottom: calc(14px + env(safe-area-inset-bottom));
   }
   .fields {
-    gap: 11px;
+    gap: 8px;
   }
   .fields label {
     min-width: 0;
@@ -1447,5 +1448,246 @@ dialog::backdrop {
   }
   .checks td:nth-child(2) {
     flex-basis: 72%;
+  }
+}
+
+/* Shared page controls and detail groups */
+.directoryTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.heading .num {
+  vertical-align: middle;
+  background: #e2ede9;
+  color: #116346;
+  letter-spacing: 0;
+}
+.directory th {
+  border-top: 0;
+}
+.filters select {
+  margin-top: 0;
+}
+.tripEditor {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#prices {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+@media screen {
+  main, dialog {
+    --space-3: 8px;
+    --space-2: 6px;
+  }
+  main h3, dialog h3 {
+    font-size: 14px;
+  }
+  .card.stack:not(.flat) {
+    padding: 11px 12px;
+    gap: 8px;
+  }
+  .card.flat {
+    padding: 4px;
+  }
+  .dhead h2 {
+    font-size: 17px;
+  }
+  .line, .entry, .qitem {
+    gap: 8px;
+  }
+  .seatrow + .seatrow {
+    margin-top: 12px;
+  }
+  .chair {
+    gap: 4px;
+  }
+  .legend {
+    margin: 9px 0;
+    flex-wrap: wrap;
+  }
+  .chartpanel h3 {
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .stat {
+    padding: 7px 10px;
+  }
+  .statNum {
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  .statFoot {
+    margin: 0;
+  }
+  .stat .spark {
+    position: static;
+    flex: none;
+    height: 16px;
+  }
+  .summary .sub + .sub {
+    border-left: 1px solid var(--line);
+    padding-left: 9px;
+  }
+  .summary b {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+}
+@media screen and (min-width: 761px) {
+  .heading > div:first-child {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .heading {
+    min-height: 32px;
+  }
+  .heading h1 {
+    font-size: 20px;
+  }
+  .heading small {
+    font-size: 12px;
+  }
+  .stat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 6px;
+  }
+  .stat .row {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+  .stat .tile, .qitem .tile {
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+  }
+  .statNum {
+    font-size: clamp(18px, 1.5vw, 23px);
+  }
+  .statFoot {
+    flex-direction: column-reverse;
+    align-items: end;
+    gap: 1px;
+  }
+  .statFoot span {
+    font-size: 11px;
+  }
+  .stat .spark {
+    width: 54px;
+    height: 15px;
+  }
+  .sub {
+    line-height: 1.26;
+  }
+  html[lang=my] .sub {
+    line-height: 1.55;
+  }
+  td .iconbtn {
+    height: 29px;
+    width: 29px;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+  }
+  .check {
+    min-height: 28px;
+  }
+  .dhead .iconbtn {
+    height: 30px;
+  }
+  dialog:has(.tripEditor) {
+    width: min(94%, 820px);
+  }
+  .tripEditor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+  }
+  #prices {
+    border: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 15px;
+  }
+  .priceGrid input {
+    padding-inline: 6px;
+  }
+}
+@media screen and (min-width: 1180px) {
+  main[data-page=staff] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  main[data-page=staff] .heading {
+    grid-column: 1 / -1;
+  }
+  .heading:has(.directoryTools) > div:first-child {
+    flex: 1 1 200px;
+  }
+}
+@media screen and (max-width: 1179px) {
+  .stats .stat {
+    display: block;
+  }
+  .statFoot {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+@media screen and (max-width: 760px) {
+  .directoryTools {
+    width: 100%;
+  }
+  .directoryTools .filters {
+    flex: 1 1 255px;
+  }
+  .directoryTools .filters :is(input,select) {
+    min-height: 37px;
+  }
+  .heading .directoryTools .actions {
+    width: auto;
+    flex: 1 1 auto;
+  }
+  .chartpanel .amount {
+    font-size: 15px;
+  }
+  .chartpanel h3 {
+    flex: 1 1 126px;
+  }
+  .stat .spark {
+    width: 32%;
+  }
+  .entry {
+    min-height: 40px;
+  }
+  .dhead, .dbody, .dfoot {
+    padding: 9px 11px;
+  }
+  .dfoot {
+    padding-bottom: calc(9px + env(safe-area-inset-bottom));
+  }
+  .priceGrid {
+    gap: 6px;
+  }
+  .priceGrid input {
+    padding-inline: 5px;
+  }
+  .directory tr:has(td:first-child .item):has(td:last-child .link) td:first-child {
+    flex: 1 1 64%;
+  }
+  .directory tr:has(td:first-child .item) td:last-child:has(.link) {
+    order: -1;
+  }
+  .directory tr:has(td:last-child .link) td:first-child:has(.item) {
+    order: -2;
   }
 }
