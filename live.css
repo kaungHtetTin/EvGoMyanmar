@@ -79,3 +79,29 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.syncbar .company {
+  display: block;
+  max-width: min(22vw, 160px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  align-content: center;
+}
+.brand .businessName {
+  display: block;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: 0;
+  max-width: min(140px, 28vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.brandbox .businessName {
+  max-width: 80px;
+}
+@media (max-width: 540px) {
+  .businessName {
+    max-width: 21vw !important;
+  }
+}

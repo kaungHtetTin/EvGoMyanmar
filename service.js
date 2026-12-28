@@ -17,8 +17,11 @@ function telephone(raw, label = '', style = 'dial') {
 }
 function contactBox() {
   popup(
-    t('EV GO office', 'EV GO ရုံး'),
-    telephone(live.model.support) +
+    esc(live.model.business.brand),
+    '<small>' +
+      esc(live.model.business.address) +
+      '</small>' +
+      telephone(live.model.support) +
       (Contact.number(live.model.emergency)
         ? '<small>' + t('Emergency', 'အရေးပေါ်') + '</small>' + telephone(live.model.emergency)
         : ''),
@@ -53,12 +56,8 @@ function mapLink(point, label) {
   )
 }
 function choosePin(city, point, save) {
-  const centers = {
-    Yangon: [16.81, 96.16],
-    Mandalay: [21.98, 96.09],
-    Naypyitaw: [19.75, 96.11],
-    Bagan: [21.17, 94.86],
-  }
+  const zone = live.model.business.cities.find((c) => c.name === city)
+  const center = zone?.lat != null ? [zone.lat, zone.lng] : null
   let current = Contact.point(point)
   popup(
     t('Choose location', 'တည်နေရာရွေးပါ'),
@@ -68,7 +67,11 @@ function choosePin(city, point, save) {
       t('Remove pin', 'တည်နေရာ ဖယ်ရန်') +
       '</button>',
   )
-  const map = L.map('pinMap').setView(current || centers[city] || [21, 96], current ? 16 : 12)
+  const map = L.map('pinMap').setView(current || center || [21, 96], current ? 16 : center ? 12 : 5)
+  if (zone?.radius) {
+    const circle = L.circle(center, { radius: zone.radius * 1000, color: '#008653', weight: 1 }).addTo(map)
+    if (!current) map.fitBounds(circle.getBounds(), { animate: false })
+  }
   const marker = L.marker([0, 0])
   const caption = $('#pinCoords'),
     commit = $('#pinSave')
@@ -83,6 +86,10 @@ function choosePin(city, point, save) {
       ? current.lat.toFixed(6) + ', ' + current.lng.toFixed(6)
       : t('Tap the map to place a pin', 'မြေပုံပေါ်တွင် တည်နေရာ ရွေးပါ')
     if (current) marker.setLatLng(current).addTo(map)
+    if (current && !Business.inside(zone, current)) {
+      commit.disabled = true
+      caption.textContent = t('Choose a pin inside the service area.', 'သတ်မှတ်နယ်မြေအတွင်း ရွေးပေးပါ။')
+    }
   }
   show()
   map.on('click', (e) => {
@@ -214,8 +221,7 @@ const Safety = (() => {
       ({ coords }) => {
         if (!el.isConnected || !dlg.open) return
         location = Contact.point({ lat: coords.latitude, lng: coords.longitude })
-        el.textContent =
-          t('Location attached · ±', 'တည်နေရာ ထည့်ပြီး · ±') + Math.round(coords.accuracy) + ' m'
+        el.textContent = t('Location attached · ±', 'တည်နေရာ ထည့်ပြီး · ±') + Math.round(coords.accuracy) + ' m'
       },
       failed,
       { timeout: 8000, maximumAge: 15000, enableHighAccuracy: true },
@@ -286,8 +292,7 @@ function travelDocument(b, d, car, driver, slips, receipt) {
     b.riders.filter((r) => r.canceled),
     (r) => (r.refundTarget ?? collected(r)) - (r.refund || 0),
   )
-  const finished =
-    d.status === 'Completed' || active.every((r) => ['dropped', 'absent'].includes(r.state))
+  const finished = d.status === 'Completed' || active.every((r) => ['dropped', 'absent'].includes(r.state))
   const row = (a, v) => '<div class="docLine"><span>' + a + '</span><b>' + v + '</b></div>'
   const amount = (label, value) => row(label, money(value))
   const when = (at) => (at ? '<small>' + stamp(at) + '</small>' : '')
@@ -322,7 +327,9 @@ function travelDocument(b, d, car, driver, slips, receipt) {
   return (
     '<article class="travelDoc" data-document="' +
     id +
-    '"><div class="docHead"><b>EV GO · ' +
+    '"><div class="docHead"><b>' +
+    esc(live.model.business.brand) +
+    ' · ' +
     (receipt ? t('E-RECEIPT', 'ပြေစာ') : t('DIGITAL TICKET', 'ခရီးသွားလက်မှတ်')) +
     '</b><h2>' +
     esc(d.from) +
@@ -347,11 +354,9 @@ function travelDocument(b, d, car, driver, slips, receipt) {
     (receipt ? b.riders : active)
       .map(
         (r) =>
-          row(
-            esc(r.seat) + ' · ' + esc(r.name),
-            r.canceled ? t('Cancelled', 'ပယ်ဖျက်ပြီး') : money(fare(r)),
-          ) +
+          row(esc(r.seat) + ' · ' + esc(r.name), r.canceled ? t('Cancelled', 'ပယ်ဖျက်ပြီး') : money(fare(r))) +
           (!receipt ? '<small>' + esc(r.pickup) + ' → ' + esc(r.drop) + '</small>' : '') +
+          (r.parcelCount ? '<small>' + t('Parcels', 'ပါဆယ်') + ' × ' + r.parcelCount + '</small>' : '') +
           (r.extra || r.discount
             ? '<small>' +
               t('Seat + parcel − discount', 'ခုံ + ပါဆယ် − လျှော့စျေး') +

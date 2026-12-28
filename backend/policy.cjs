@@ -10,6 +10,7 @@ function model(state, u) {
   const s = { ...state, trips: state.trips.map(({ gpsSession, position, ...trip }) => trip) }
   requireAccess(access(state, u))
   const data = project(s, u.kind, member(s, u))
+  data.business = state.business || require('../business.js').defaults()
   if (u.kind === 'passenger') {
     // The passenger may see driver contact details only on confirmed trips.
     for (const d of data.trips)

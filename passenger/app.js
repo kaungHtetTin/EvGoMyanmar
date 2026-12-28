@@ -10,14 +10,13 @@ const esc = (v) =>
 const fmt = (n) => n.toLocaleString('en-US'),
   money = (n) => fmt(n) + ' MMK'
 const t = (en, my) => (S.my ? my : en)
-const cities = ['Yangon', 'Mandalay', 'Bagan', 'Naypyitaw']
+const business = () => live.model?.business || Business.defaults()
 const carList = []
 const day = (offset = 0) => Schedule.day(offset, live.now())
 const date = (d) =>
   new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', month: 'short', day: 'numeric' })
 const blank = () => ({
-  from: 'Yangon',
-  to: 'Mandalay',
+  ...Business.pair(business()),
   date: day(1),
   count: 1,
   car: 0,
@@ -104,13 +103,13 @@ const feature = (icon, title, sub) =>
   '</div></div>'
 const entry = (a, k, l) =>
   btn(a, '<span class="row">' + ic(k) + l + '</span>' + ic('chevron-right', 16), 'entry')
-const logo = '<div class="brand"><img src="assets/mark.svg" alt="">EV<span>GO</span></div>'
-const route = (d) => '<div class="route">' + d.from + ic('arrow-right', 17) + d.to + '</div>'
+const route = (d) => '<div class="route">' + esc(d.from) + ic('arrow-right', 17) + esc(d.to) + '</div>'
 const sub = (d) => date(d.date) + ' &nbsp; · &nbsp; ' + carList[d.car].time
 const plate = (d) => '<span class="plate">' + carList[d.car].plate + '</span>'
 const price = (d, id) => d.prices?.[id] ?? carList[d.car].prices[id]
+const parcelRates = (d) => Business.prices(business(), d)
 const total = (d) =>
-  d.seats.reduce((n, id) => n + price(d, id), 0) + (d.extra ?? d.parcels * 5000) - d.promo
+  d.seats.reduce((n, id) => n + price(d, id), 0) + (d.extra ?? d.parcels * parcelRates(d).parcel) - d.promo
 const balance = (d) => total(d) - d.paid - d.cash
 const payment = (d) =>
   balance(d) <= 0
@@ -226,7 +225,7 @@ function header() {
         ))
   return (
     '<header class="bar"><div class="shell between">' +
-    btn('home', logo, '') +
+    btn('home', live.logo(), '') +
     (!S.auth ? '' : nav()) +
     '<div class="row">' +
     tools +
@@ -258,12 +257,18 @@ function home() {
   const next = S.trips.find((d) => d.stage >= 0 && d.stage < 6)
   const pick = (a, i, l, v) =>
     btn(a, ic(i, 21) + '<div><small>' + l + '</small><b>' + v + '</b></div>', 'pick')
-  const places = ['Mandalay', 'Bagan', 'Yangon']
+  const places = [...new Set(Business.active(business()).map((r) => r.to))].slice(0, 6)
   const dest = places
     .map((v) =>
       btn(
         'popular:' + v,
-        '<img src="assets/' + v + '.png" alt="">' + ic('arrow-up-right', 25) + '<b>' + v + '</b>',
+        '<img src="assets/' +
+          Business.picture(v) +
+          '.png" alt="">' +
+          ic('arrow-up-right', 25) +
+          '<b>' +
+          v +
+          '</b>',
         'photo',
       ),
     )
@@ -275,19 +280,16 @@ function home() {
     '</p><h1>' +
     t('Where to?', 'ဘယ်သွားမလဲ') +
     '</h1></div></section><section class="search card"><div class="cityPair">' +
-    pick('from', 'circle-dot', t('From', 'ထွက်ခွာရာ'), D.from) +
+    pick('from', 'circle-dot', t('From', 'ထွက်ခွာရာ'), D.from || '—') +
     ib('swap', 'arrow-down-up', 'Swap cities', 'flip') +
-    pick('to', 'map-pin', t('To', 'သွားမည့်နေရာ'), D.to) +
+    pick('to', 'map-pin', t('To', 'သွားမည့်နေရာ'), D.to || '—') +
     '</div><div class="pair">' +
     pick('date', 'calendar-days', t('Departure', 'ထွက်မည့်ရက်'), date(D.date)) +
-    pick(
-      'count',
-      'users',
-      t('Passengers', 'ခရီးသည်'),
-      D.count + t(D.count === 1 ? ' seat' : ' seats', ' ခုံ'),
-    ) +
+    pick('count', 'users', t('Passengers', 'ခရီးသည်'), D.count + t(D.count === 1 ? ' seat' : ' seats', ' ခုံ')) +
     '</div>' +
-    btn('search', ic('search') + t('Search trips', 'ခရီးစဉ်ရှာရန်')) +
+    (D.from
+      ? btn('search', ic('search') + t('Search trips', 'ခရီးစဉ်ရှာရန်'))
+      : '<p>' + t('No routes open. Contact the office.', 'လမ်းကြောင်းမရှိသေးပါ။ ရုံးကို ဆက်သွယ်ပါ။') + '</p>') +
     '</section><div class="homeGrid">' +
     region(
       next ? t('Upcoming trip', 'လာမည့်ခရီးစဉ်') : t('Recent trip', 'နောက်ဆုံးခရီးစဉ်'),
@@ -402,10 +404,7 @@ function seats() {
   const legend =
     '<div class="legend center">' +
     [t('Available', 'လွတ်'), t('Selected', 'ရွေးထား'), t('Booked', 'ရောင်းပြီး')]
-      .map(
-        (v, i) =>
-          '<span class="row"><i class="' + ['', 'selected', 'taken'][i] + '"></i>' + v + '</span>',
-      )
+      .map((v, i) => '<span class="row"><i class="' + ['', 'selected', 'taken'][i] + '"></i>' + v + '</span>')
       .join('') +
     '</div>'
   const cabin =
@@ -450,13 +449,7 @@ function seats() {
             '</small><h3>' +
             money(total(D)) +
             '</h3></div>',
-          btn(
-            'riders',
-            t('Continue', 'ဆက်ရန်') + ic('arrow-right', 17),
-            'btn',
-            '',
-            D.seats.length !== D.count,
-          ),
+          btn('riders', t('Continue', 'ဆက်ရန်') + ic('arrow-right', 17), 'btn', '', D.seats.length !== D.count),
         ),
       ),
     '',
@@ -477,6 +470,9 @@ function riders() {
   const address = (k, title, city) =>
     '<div>' +
     input(k, title + ' · ' + city, 'required') +
+    '<small>' +
+    esc(Business.area(business(), city, k)) +
+    '</small>' +
     link(
       'pin:' + k,
       ic('map-pin', 16) +
@@ -529,10 +525,7 @@ function riderList(d) {
       const r = d.riders[id]
       return (
         '<div class="rows">' +
-        row(
-          '<b>' + esc(r.name) + ' · ' + id + '</b>',
-          '<span class="small">' + esc(r.phone) + '</span>',
-        ) +
+        row('<b>' + esc(r.name) + ' · ' + id + '</b>', '<span class="small">' + esc(r.phone) + '</span>') +
         '<div class="stack timeline small"><div>' +
         esc(r.pickup) +
         (r.pickupPin ? ' ' + ic('map-pin', 14) : '') +
@@ -550,7 +543,9 @@ function fares(d, detail = false) {
   return (
     '<div class="rows">' +
     d.seats.map((id) => line(t('Seat ', 'ထိုင်ခုံ ') + id, fmt(price(d, id)))).join('') +
-    (d.extra || d.parcels ? line(t('Parcel fee', 'ပါဆယ်ခ'), fmt(d.extra ?? d.parcels * 5000)) : '') +
+    (d.extra || d.parcels
+      ? line(t('Parcel fee', 'ပါဆယ်ခ'), fmt(d.extra ?? d.parcels * parcelRates(d).parcel))
+      : '') +
     (d.promo
       ? line(esc(d.promoCode || 'Promo') + ' · ' + t('Discount', 'လျှော့စျေး'), '− ' + fmt(d.promo))
       : '') +
@@ -594,10 +589,14 @@ function review() {
             row(
               '<div><b>' +
                 t('Parcels', 'ပါဆယ်') +
-                '</b><small>5,000 MMK ' +
+                '</b><small>' +
+                money(parcelRates(D).parcel) +
+                ' ' +
                 t('each', 'တစ်ထုပ်') +
                 '</small></div>',
-              stepper('parcel', D.parcels, 0, 20),
+              parcelRates(D).limit
+                ? stepper('parcel', D.parcels, 0, parcelRates(D).limit)
+                : t('Unavailable', 'လက်မခံပါ'),
             ) +
               rule +
               entry(
@@ -633,10 +632,7 @@ function holdNotice() {
         '<b>' +
           t('Trip on hold', 'ခရီးစဉ် ခေတ္တရပ်ထားသည်') +
           '</b><br>' +
-          t(
-            'Your seats and payments are saved. Contact Office.',
-            'ခုံနှင့်ပေးပြီးငွေများ ထိန်းထားပါသည်။ ရုံးကို ဆက်သွယ်ပါ။',
-          ) +
+          t('Your seats and payments are saved. Contact Office.', 'ခုံနှင့်ပေးပြီးငွေများ ထိန်းထားပါသည်။ ရုံးကို ဆက်သွယ်ပါ။') +
           link('contact', t('Contact office', 'ရုံးကိုဆက်သွယ်ရန်')),
       )
     : ''
@@ -692,15 +688,7 @@ const stageNames = () =>
       'Trip in progress',
       'Trip completed',
     ],
-    [
-      'စောင့်ဆိုင်းဆဲ',
-      'လက်မှတ်အတည်ပြုပြီး',
-      'ကားလာနေပါပြီ',
-      'ကားရောက်ပါပြီ',
-      'ကားပေါ်ရောက်ပြီ',
-      'ခရီးစတင်ပါပြီ',
-      'ခရီးပြီးဆုံးပါပြီ',
-    ],
+    ['စောင့်ဆိုင်းဆဲ', 'လက်မှတ်အတည်ပြုပြီး', 'ကားလာနေပါပြီ', 'ကားရောက်ပါပြီ', 'ကားပေါ်ရောက်ပြီ', 'ခရီးစတင်ပါပြီ', 'ခရီးပြီးဆုံးပါပြီ'],
   )
 function driver(d) {
   return (
@@ -719,10 +707,7 @@ function driver(d) {
       telephone(carList[d.car].driver.phone, t('Call driver', 'ယာဉ်မောင်းခေါ်ရန်'), 'iconbtn'),
     ) +
     rule +
-    row(
-      '<div><b>' + carList[d.car].name + '</b><small>' + carList[d.car].color + '</small></div>',
-      plate(d),
-    )
+    row('<div><b>' + carList[d.car].name + '</b><small>' + carList[d.car].color + '</small></div>', plate(d))
   )
 }
 function booking() {
@@ -792,10 +777,7 @@ function booking() {
       (!cancel
         ? card(
             (B.notice ? '<small class="warn">' + esc(B.notice) + '</small>' : '') +
-              row(
-                '<h3>' + t('Payment', 'ငွေပေးချေမှု') + '</h3>',
-                tag(payment(B), balance(B) ? 'wait' : ''),
-              ) +
+              row('<h3>' + t('Payment', 'ငွေပေးချေမှု') + '</h3>', tag(payment(B), balance(B) ? 'wait' : '')) +
               fares(B, true) +
               (B.proof
                 ? proofControls()
@@ -814,9 +796,7 @@ function booking() {
       card(
         (!cancel && !done ? entry('sos', 'siren', t('Emergency SOS', 'အရေးပေါ် SOS')) : '') +
           entry('contact', 'headphones', t('Contact office', 'ရုံးကိုဆက်သွယ်ရန်')) +
-          (done || cancel
-            ? ''
-            : entry('cancel', 'circle-x', t('Request cancellation', 'ပယ်ဖျက်ရန် ဆက်သွယ်မည်'))),
+          (done || cancel ? '' : entry('cancel', 'circle-x', t('Request cancellation', 'ပယ်ဖျက်ရန် ဆက်သွယ်မည်'))),
         'list',
       ),
   )
@@ -1125,8 +1105,11 @@ function support() {
     t('Support', 'အကူအညီ'),
     'home',
     card(
-      feature('headphones', t('EV GO office', 'EV GO ရုံး'), esc(live.model.support)) +
-        telephone(live.model.support, t('Call office', 'ရုံးသို့ ဖုန်းဆက်ရန်')),
+      feature(
+        'headphones',
+        esc(business().brand),
+        esc([live.model.support, business().address].filter(Boolean).join(' · ')),
+      ) + telephone(live.model.support, t('Call office', 'ရုံးသို့ ဖုန်းဆက်ရန်')),
     ) +
       Safety.history(true) +
       card(
@@ -1267,6 +1250,7 @@ function commit() {
       quote: Schedule.quote(carList[D.car], D.seats),
       riders: D.seats.map((seat) => ({ ...D.riders[seat], seat })),
       parcels: D.parcels,
+      unitFee: parcelRates(D).parcel,
       promo: D.promoCode,
       total: total(D),
       owner: S.user.name,
@@ -1297,16 +1281,17 @@ function act(a, b, el) {
     case 'to':
       return popup(
         a === 'from' ? t('Leaving from', 'ထွက်ခွာရာ') : t('Going to', 'သွားမည့်နေရာ'),
-        cities
-          .filter((v) => v !== D[a === 'from' ? 'to' : 'from'])
+        Business.options(business(), a === 'to' ? D.from : null)
           .map((v) => entry(a + 'City:' + v, v === D[a] ? 'check' : 'map-pin', v))
           .join(''),
       )
     case 'fromCity':
     case 'toCity':
-      D[a.slice(0, -4)] = b
+      Object.assign(D, a === 'fromCity' ? Business.pair(business(), b, D.to) : { to: b })
       break
     case 'swap':
+      if (!Business.route(business(), { from: D.to, to: D.from }))
+        return toast(t('Reverse route unavailable', 'အပြန်လမ်းကြောင်း မရှိပါ'))
       ;[D.from, D.to] = [D.to, D.from]
       break
     case 'date':
@@ -1341,9 +1326,10 @@ function act(a, b, el) {
       }
       break
     case 'popular':
-      D.from = b === 'Yangon' ? 'Mandalay' : 'Yangon'
+      D.from = Business.active(business()).find((r) => r.to === b)?.from
       D.to = b
     case 'search':
+      if (!Business.route(business(), D)) return toast(t('Choose an open route', 'လမ်းကြောင်း ရွေးပါ'))
       period = 0
       D.seats = []
       if (!D.keepRiders) D.riders = {}
@@ -1371,9 +1357,7 @@ function act(a, b, el) {
         const removed = Object.entries(D.riders)
           .filter(([id]) => !D.seats.includes(id))
           .map(([, r]) => r)
-        D.riders = Object.fromEntries(
-          D.seats.map((id) => [id, D.riders[id] || removed.shift() || rider()]),
-        )
+        D.riders = Object.fromEntries(D.seats.map((id) => [id, D.riders[id] || removed.shift() || rider()]))
       }
       D.seats.forEach((id) => (D.riders[id] ||= rider()))
       return go('riders')
@@ -1381,8 +1365,7 @@ function act(a, b, el) {
       Object.assign(current(), { name: S.user.name, phone: S.user.phone })
       break
     case 'copyplaces':
-      for (const key of ['pickup', 'drop', 'pickupPin', 'dropPin'])
-        current()[key] = D.riders[D.seats[0]][key]
+      for (const key of ['pickup', 'drop', 'pickupPin', 'dropPin']) current()[key] = D.riders[D.seats[0]][key]
       break
     case 'pin':
       return choosePin(b === 'pickup' ? D.from : D.to, current()[b + 'Pin'], (p) => {
@@ -1405,9 +1388,7 @@ function act(a, b, el) {
               (current().phone.replace(/\D/g, '').length < 7 || !/^[+0-9 ()-]+$/.test(current().phone))),
         )
         $('#' + id).focus()
-        return toast(
-          t('Enter a name, valid phone and both addresses.', 'အမည်၊ ဖုန်းနှင့် လိပ်စာနှစ်ခု ပြည့်စုံစွာ ဖြည့်ပါ။'),
-        )
+        return toast(t('Enter a name, valid phone and both addresses.', 'အမည်၊ ဖုန်းနှင့် လိပ်စာနှစ်ခု ပြည့်စုံစွာ ဖြည့်ပါ။'))
       }
       if (idx === D.count - 1) return go('review')
       idx++
@@ -1415,7 +1396,7 @@ function act(a, b, el) {
       break
     }
     case 'parcel':
-      D.parcels += n
+      D.parcels = Math.max(0, Math.min(D.parcels + n, parcelRates(D).limit))
       if (D.promoCode)
         D.promo = Math.min(
           total(D) + D.promo,
@@ -1728,13 +1709,14 @@ function receivePassenger(m, initial, local) {
     ...live.me,
     photo: FileUI.find('passengerPhoto', live.me.id)?.url || '',
   }
+  if (initial || view === 'home' || view === 'results')
+    Object.assign(D, Business.pair(m.business, D.from, D.to))
   const previous = carList[D.car]
   carList.length = 0
   m.trips.forEach(addCar)
+  for (const trip of m.trips) carList[trip.id].parcelRates = Business.prices(m.business, trip)
   methods = ['Cash', ...m.methods.map((x) => x.name)]
-  S.requests = m.issues
-    .filter((x) => x.kind !== 'SOS')
-    .map((x) => x.kind + ' · ' + x.text + ' · ' + x.status)
+  S.requests = m.issues.filter((x) => x.kind !== 'SOS').map((x) => x.kind + ' · ' + x.text + ' · ' + x.status)
   S.trips = m.bookings.map((b) =>
     adapt(
       b,
@@ -1778,6 +1760,15 @@ function receivePassenger(m, initial, local) {
           'ခုံမလွတ်တော့ပါ။ ခရီးသည်အချက်အလက် သိမ်းထားပါသည်။ ခုံပြန်ရွေးပါ။',
         ),
       )
+    }
+    if (
+      D.parcels &&
+      previous &&
+      (previous.parcelRates?.parcel !== next.parcelRates.parcel || D.parcels > next.parcelRates.limit)
+    ) {
+      D.parcels = Math.min(D.parcels, next.parcelRates.limit)
+      go('seats', true)
+      return toast(t('Parcel pricing changed. Review the new total.', 'ပါဆယ်ခ ပြောင်းထားပါသည်။ ပြန်စစ်ပါ။'))
     }
     const discount = D.promoCode ? m.promos.find((p) => p.name === D.promoCode)?.amount : 0
     const promo = Math.min(total(D) + D.promo, discount || 0)

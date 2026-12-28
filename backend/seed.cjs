@@ -1,5 +1,4 @@
 const sum = (arr, fn) => arr.reduce((n, x) => n + fn(x), 0)
-const cities = ['Yangon', 'Mandalay', 'Bagan', 'Naypyitaw']
 const { day } = require('../schedule.js')
 const areas = [
   'overview',
@@ -108,7 +107,7 @@ const access = {
   payout: 'payout payOutYes rejectPayout payOutPaid',
   user: 'changeUser',
   manageSupport: 'ackSOS resolve announce post',
-  manageSettings: 'method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',
+  manageSettings: 'saveBusiness method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',
   manageStaff: 'staff saveStaff',
   export: 'export print',
 }
@@ -119,7 +118,6 @@ module.exports = {
   permissionKeys,
   access,
   day,
-  cities,
   layoutFor,
   remain,
   living,

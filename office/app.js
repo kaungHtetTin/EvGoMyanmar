@@ -10,7 +10,7 @@ const esc = (v) =>
 const fmt = (n) => n.toLocaleString('en-US'),
   money = (n) => fmt(n) + ' MMK'
 const t = (en, my) => (S.my ? my : en)
-const cities = ['Yangon', 'Mandalay', 'Bagan', 'Naypyitaw']
+const business = () => live.model?.business || Business.defaults()
 const allSeats = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const day = (offset = 0) => Schedule.day(offset, live.now())
 const date = (d) =>
@@ -62,7 +62,6 @@ const feature = (icon, title, sub) =>
   '</div></div>'
 const entry = (a, k, l) =>
   btn(a, '<span class="row">' + ic(k) + l + '</span>' + ic('chevron-right', 16), 'entry')
-const logo = '<div class="brand"><img src="assets/mark.svg" alt="">EV<span>GO</span></div>'
 
 const key = 'evgo.office.v1'
 const clone = structuredClone,
@@ -234,13 +233,19 @@ const holdReason = (v) =>
     : v?.documentHold
       ? t('Documents under review', 'စာရွက်စာတမ်းစစ်ဆေးဆဲ')
       : ''
-function bookable(d) {
-  return Schedule.open(d, live.now()) && !holdReason(drv(d.driver)) && !Schedule.conflict(S.trips, d)
+function bookable(d, existing = false) {
+  return (
+    Schedule.open(d, live.now()) &&
+    (existing || !!Business.route(S.business, d)) &&
+    !holdReason(drv(d.driver)) &&
+    !Schedule.conflict(S.trips, d)
+  )
 }
 function scheduleIssue(d) {
   if (['Scheduled', 'Active', 'Pending'].includes(d.status) && holdReason(drv(d.driver)))
     return t('On hold · ', 'ခေတ္တရပ် · ') + holdReason(drv(d.driver))
   if (!['Pending', 'Scheduled'].includes(d.status)) return ''
+  if (!Business.route(S.business, d)) return t('Route paused', 'လမ်းကြောင်း ပိတ်ထားသည်')
   if (!Schedule.future(d, live.now())) return t('Departure closed', 'ထွက်ချိန်ကျော်ပြီ')
   const clash = Schedule.conflict(S.trips, d)
   return clash ? t('Overlap · ', 'အချိန်ထပ် · ') + code('TR', clash.id) : ''
@@ -337,12 +342,10 @@ const select = (id, label, arr, v) =>
   `<label>${label}<select id="${id}">${arr.map(([k, name]) => `<option value="${esc(k)}" ${k == v ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`
 const box = (id, label, checked) =>
   `<label class="row check"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''}>${label}</label>`
-const area = (id, l, v = '') =>
-  `<label>${l}<textarea id="${id}" maxlength="800">${esc(v)}</textarea></label>`
+const area = (id, l, v = '') => `<label>${l}<textarea id="${id}" maxlength="800">${esc(v)}</textarea></label>`
 const actrow = (...items) => `<div class="actions">${items.join('')}</div>`
 const info = (s) => `<div class="hint">${s}</div>`
-const empty = (s = t('No matching records', 'စာရင်းမရှိပါ')) =>
-  `<div class="empty">${ic('inbox', 25)}${s}</div>`
+const empty = (s = t('No matching records', 'စာရင်းမရှိပါ')) => `<div class="empty">${ic('inbox', 25)}${s}</div>`
 function toast(s) {
   clearTimeout(timer)
   $('#toast').textContent = s
@@ -390,7 +393,7 @@ const listHeader = (title, s, extra = '') =>
 const pendingViews = ['drivers', 'trips', 'bookings', 'payments']
 function sidebar() {
   const nums = counts()
-  return `<aside><div class="brandbox">${logo}<span>Office</span>${ib('menu', 'x', 'Close menu', 'mobile')}</div><div class="navScroll">${areas
+  return `<aside><div class="brandbox">${live.logo()}<span>Office</span>${ib('menu', 'x', 'Close menu', 'mobile')}</div><div class="navScroll">${areas
     .map((k, i) => {
       if (!can(k)) return ''
       const labels = {
@@ -424,7 +427,7 @@ function openNotification(n) {
   if (d.trip && can('trips') && trip(d.trip)) return showTrip(trip(d.trip))
 }
 function header() {
-  return `<header>${ib('menu', 'menu', 'Menu', 'mobile')}<div class="mobile">${logo}</div>${btn('search', ic('search') + t('Search trips, passengers, drivers…', 'ခရီးစဉ်၊ ခရီးသည်၊ ယာဉ်မောင်းရှာရန်') + '<kbd>⌘ K</kbd>', 'search')}<div class="row tools">${ib('search', 'search', 'Search', 'mobile')}${btn('lang', ic('globe', 17) + (S.my ? 'မြန်မာ' : 'EN'), 'language')}${btn('notifications', ic('bell', 20) + Inbox.badge(), 'bell', 'Notifications')}${btn('account', av(actor().name) + sub(esc(actor().name), esc(role().name)) + ic('chevron-down', 15), 'me', 'Account')}</div></header>`
+  return `<header>${ib('menu', 'menu', 'Menu', 'mobile')}<div class="mobile">${live.logo()}</div>${btn('search', ic('search') + t('Search trips, passengers, drivers…', 'ခရီးစဉ်၊ ခရီးသည်၊ ယာဉ်မောင်းရှာရန်') + '<kbd>⌘ K</kbd>', 'search')}<div class="row tools">${ib('search', 'search', 'Search', 'mobile')}${btn('lang', ic('globe', 17) + (S.my ? 'မြန်မာ' : 'EN'), 'language')}${btn('notifications', ic('bell', 20) + Inbox.badge(), 'bell', 'Notifications')}${btn('account', av(actor().name) + sub(esc(actor().name), esc(role().name)) + ic('chevron-down', 15), 'me', 'Account')}</div></header>`
 }
 
 const series = (n) =>
@@ -468,8 +471,7 @@ function chart() {
     `${t('Revenue overview', 'ရငွေပြဇယား')} <span class="amount">${fmt(sum(arr, (r) => r.gross))} <small>MMK</small></span>`,
     `<div class="chartbody"><div class="chart">${[4, 3, 2, 1, 0].map((n) => `<div class="gridline" style="top:${100 - n * 25}%"><span>${n ? fmt((step * n) / 1000) + 'k' : '0'}</span></div>`).join('')}${plot(vals)}${arr
       .map((a, i) => {
-        const show =
-          period === 7 || i === period - 1 || (i % Math.ceil(period / 6) === 0 && i < period - 3)
+        const show = period === 7 || i === period - 1 || (i % Math.ceil(period / 6) === 0 && i < period - 3)
         return btn(
           'daily:' + a.date,
           `<i style="top:${100 - (a.gross / (step * 4)) * 100}%"></i>${show ? `<span>${date(a.date).slice(-6)}</span>` : ''}`,
@@ -487,8 +489,7 @@ function chart() {
     'chartpanel',
   )
 }
-const imageCity = (d) =>
-  `<img class="thumb" alt="" src="assets/${d.to === 'Naypyitaw' ? 'journey' : d.to}.png">`
+const imageCity = (d) => `<img class="thumb" alt="" src="assets/${Business.picture(d.to)}.png">`
 function tripTable(list, brief = false) {
   return table(
     t(
@@ -508,10 +509,7 @@ function tripTable(list, brief = false) {
           ? ib('trip:' + d.id, 'chevron-right', 'Open trip')
           : link(
               'trip:' + d.id,
-              t(
-                d.status === 'Pending' ? 'Review' : 'Details',
-                d.status === 'Pending' ? 'စစ်ရန်' : 'အသေးစိတ်',
-              ),
+              t(d.status === 'Pending' ? 'Review' : 'Details', d.status === 'Pending' ? 'စစ်ရန်' : 'အသေးစိတ်'),
             ),
       ]
     }),
@@ -620,10 +618,7 @@ function drivers() {
     filtered([...S.drivers].reverse(), (d) => [d.name, d.phone, car(d.car)?.plate]),
     (list) =>
       table(
-        t(
-          ['Driver', 'Vehicle', 'Commission', 'Status', ''],
-          ['ယာဉ်မောင်း', 'ကား', 'ကော်မရှင်', 'အခြေအနေ', ''],
-        ),
+        t(['Driver', 'Vehicle', 'Commission', 'Status', ''], ['ယာဉ်မောင်း', 'ကား', 'ကော်မရှင်', 'အခြေအနေ', '']),
         list.map((d) => [
           person(d),
           d.car ? esc(car(d.car).plate) : '—',
@@ -667,14 +662,7 @@ function trips() {
     actrow(newTrip(), newBooking()),
     list,
     tripTable,
-    [
-      'Pending',
-      'Scheduled',
-      'Active',
-      'Completed',
-      'Cancelled',
-      'Rejected',
-    ],
+    ['Pending', 'Scheduled', 'Active', 'Completed', 'Cancelled', 'Rejected'],
   )
 }
 function bookingTable(list) {
@@ -951,10 +939,7 @@ function settlements() {
   const available = completed().filter((d) => !d.batch)
   if (!driverFilter)
     driverFilter =
-      S.recoveries.find((x) => x.due && !x.batch)?.driver ||
-      available.at(-1)?.driver ||
-      S.drivers[0]?.id ||
-      1
+      S.recoveries.find((x) => x.due && !x.batch)?.driver || available.at(-1)?.driver || S.drivers[0]?.id || 1
   const list = settlementRows(),
     picks = list.filter((d) => chosen.includes(d.id)),
     plan = planFor(picks),
@@ -1031,8 +1016,7 @@ function settlements() {
                 plan.blocked
                   ? t('Check cash-outs', 'ငွေထုတ်စာရင်းစစ်ပါ')
                   : direction(net) + ' · ' + money(Math.abs(net)),
-                picks.length +
-                  t(picks.length === 1 ? ' trip selected' : ' trips selected', ' ခရီးရွေးထားသည်'),
+                picks.length + t(picks.length === 1 ? ' trip selected' : ' trips selected', ' ခရီးရွေးထားသည်'),
               ),
               btn(
                 'settle',
@@ -1089,11 +1073,7 @@ function settlements() {
       link('go:settings', ic('settings', 15) + t('Commission', 'ကော်မရှင်')),
     ) +
     card(
-      tabs(
-        'settleTab',
-        t(['Unsettled', 'Settled', 'Cash-out'], ['ရှင်းရန်ကျန်', 'ရှင်းပြီး', 'ငွေထုတ်ရန်']),
-        settleTab,
-      ),
+      tabs('settleTab', t(['Unsettled', 'Settled', 'Cash-out'], ['ရှင်းရန်ကျန်', 'ရှင်းပြီး', 'ငွေထုတ်ရန်']), settleTab),
       'flat',
     ) +
     body
@@ -1182,9 +1162,12 @@ function reportRows(data) {
   return data.map((d) => [d.date, d.trips, fmt(d.gross), fmt(d.fee), fmt(d.gross - d.fee)])
 }
 function settings() {
+  const section = OfficeConfig.content()
   return (
     listHeader(title(view), t('Office preferences', 'ရုံးစီမံရန်')) +
-    `<div class="even"><div class="stack">${card(`<h3>${t('Commission & pricing', 'ကော်မရှင်နှင့်စျေးနှုန်း')}</h3>` + num('rate', t('Default commission (%)', 'မူလကော်မရှင် (%)'), S.rate) + info(t('Applies to new trips. Set an individual override in Drivers.', 'ခရီးအသစ်များအတွက်သာ။ ယာဉ်မောင်းအလိုက် သီးခြားသတ်မှတ်နိုင်သည်။')) + entry('go:drivers', 'users', t('Driver rates', 'ယာဉ်မောင်းအလိုက်')) + fields(num('min', t('Min fare (0 = off)', 'အနိမ့်ဆုံး (0 ပိတ်)'), S.min), num('max', t('Max fare (0 = off)', 'အမြင့်ဆုံး (0 ပိတ်)'), S.max)) + btn('saveRate', t('Save pricing', 'စျေးနှုန်းသိမ်းရန်')))}${card(entry('methods', 'credit-card', t('Payment methods', 'ငွေလက်ခံနည်းများ')) + entry('promo', 'ticket-percent', t('Promo codes', 'လျှော့စျေးကုဒ်များ')))}</div>${card(`<h3>${t('Policies & contacts', 'စည်းမျဉ်းနှင့်ဆက်သွယ်ရန်')}</h3>` + area('rules', t('Rules and cancellations', 'စည်းကမ်းနှင့် ပယ်ဖျက်ခြင်း'), S.rules) + area('refunds', t('Refund policy', 'ငွေပြန်အမ်းမူဝါဒ'), S.refunds) + fields(field('support', t('Support phone', 'အကူအညီဖုန်း'), S.support), field('emergency', t('Emergency phone', 'အရေးပေါ်ဖုန်း'), S.emergency)) + btn('savePolicies', t('Save changes', 'သိမ်းရန်')))}</div>`
+    OfficeConfig.navigation() +
+    (section ||
+      `<div class="even"><div class="stack">${card(`<h3>${t('Commission & pricing', 'ကော်မရှင်နှင့်စျေးနှုန်း')}</h3>` + num('rate', t('Default commission (%)', 'မူလကော်မရှင် (%)'), S.rate) + info(t('Applies to new trips. Set an individual override in Drivers.', 'ခရီးအသစ်များအတွက်သာ။ ယာဉ်မောင်းအလိုက် သီးခြားသတ်မှတ်နိုင်သည်။')) + entry('go:drivers', 'users', t('Driver rates', 'ယာဉ်မောင်းအလိုက်')) + fields(num('min', t('Min fare (0 = off)', 'အနိမ့်ဆုံး (0 ပိတ်)'), S.min), num('max', t('Max fare (0 = off)', 'အမြင့်ဆုံး (0 ပိတ်)'), S.max)) + btn('saveRate', t('Save pricing', 'စျေးနှုန်းသိမ်းရန်')))}${card(entry('methods', 'credit-card', t('Payment methods', 'ငွေလက်ခံနည်းများ')) + entry('promo', 'ticket-percent', t('Promo codes', 'လျှော့စျေးကုဒ်များ')))}</div>${card(`<h3>${t('Policies & contacts', 'စည်းမျဉ်းနှင့်ဆက်သွယ်ရန်')}</h3>` + area('rules', t('Rules and cancellations', 'စည်းကမ်းနှင့် ပယ်ဖျက်ခြင်း'), S.rules) + area('refunds', t('Refund policy', 'ငွေပြန်အမ်းမူဝါဒ'), S.refunds) + fields(field('support', t('Support phone', 'အကူအညီဖုန်း'), S.support), field('emergency', t('Emergency phone', 'အရေးပေါ်ဖုန်း'), S.emergency)) + btn('savePolicies', t('Save changes', 'သိမ်းရန်')))}</div>`)
   )
 }
 function staff() {
@@ -1246,8 +1229,7 @@ function activity() {
   )
 }
 function support() {
-  const priority = (v) =>
-    v.kind === 'SOS' && v.status !== 'Resolved' ? (v.status === 'Open' ? 0 : 1) : 2
+  const priority = (v) => (v.kind === 'SOS' && v.status !== 'Resolved' ? (v.status === 'Open' ? 0 : 1) : 2)
   const reviews = S.bookings.filter((b) => b.rating).reverse()
   return (
     listHeader(
@@ -1315,9 +1297,7 @@ function showDriver(d) {
         ) +
           line(
             t('NRC', 'မှတ်ပုံတင်'),
-            d.nrc === 'Pending review'
-              ? badge(FileUI.find('nrc', d.id)?.status || 'Missing')
-              : esc(d.nrc),
+            d.nrc === 'Pending review' ? badge(FileUI.find('nrc', d.id)?.status || 'Missing') : esc(d.nrc),
           ) +
           FileUI.button(t('Review documents & photo', 'စာရွက်စာတမ်းနှင့် ဓာတ်ပုံစစ်ရန်'), 'driver:' + d.id) +
           line(t('Vehicle', 'ကား'), esc(car(d.car)?.plate || '—')),
@@ -1383,13 +1363,14 @@ function layoutEditor() {
 function startTrip(driverId = 0, d = null, duplicate = false) {
   if (!driverOpts().length)
     return flash(t('First approve and assign a driver.', 'ယာဉ်မောင်း အတည်ပြုပြီး ကားချိတ်ပါ။'))
+  if (!Business.active(S.business).length)
+    return flash(t('Open a route in Settings.', 'Settings တွင် လမ်းကြောင်းဖွင့်ပါ။'))
   const who = driverOpts().some(([v]) => v === driverId) ? driverId : driverOpts()[0][0]
   tripDraft = d
     ? clone(d)
     : {
         id: 0,
-        from: 'Yangon',
-        to: 'Mandalay',
+        ...Business.pair(S.business),
         date: day(1),
         time: '08:00',
         durationMinutes: Schedule.defaults,
@@ -1397,6 +1378,7 @@ function startTrip(driverId = 0, d = null, duplicate = false) {
         prices: {},
         source: 'Office',
       }
+  if (!d) tripDraft.durationMinutes = Business.prices(S.business, tripDraft).duration
   if (duplicate) Object.assign(tripDraft, { id: 0, date: day(1), source: 'Office' })
   if (!tripDraft.id) tripDraft.batch = 0
   if (!d || duplicate || who !== d.driver || drv(who).car !== d.car) setLayout(who, !!d)
@@ -1408,13 +1390,14 @@ function setLayout(id, keep = false) {
   tripDraft.driver = id
   tripDraft.car = v.id
   tripDraft.rows = [...v.rows]
+  const base = Business.prices(S.business, tripDraft).seat
   tripDraft.prices = Object.fromEntries(
-    layoutFor(v.rows).map((s) => [s, keep ? (tripDraft.prices[s] ?? 50000) : 50000]),
+    layoutFor(v.rows).map((s) => [s, keep ? (tripDraft.prices[s] ?? base) : base]),
   )
 }
 function priceEditor() {
   const d = tripDraft
-  return `<div class="stack">${row(`<h3>${t('Seat prices', 'ထိုင်ခုံစျေးနှုန်း')}</h3>`, tag(esc(car(d.car).plate)))}<div class="row bottomAlign">${num('base', t('All seats · MMK', 'ခုံအားလုံး · ကျပ်'), 50000)}${secondary('setAll', t('Apply all', 'အားလုံး သတ်မှတ်ရန်'))}</div><div class="priceGrid">${Object.entries(
+  return `<div class="stack">${row(`<h3>${t('Seat prices', 'ထိုင်ခုံစျေးနှုန်း')}</h3>`, tag(esc(car(d.car).plate)))}<div class="row bottomAlign">${num('base', t('All seats · MMK', 'ခုံအားလုံး · ကျပ်'), Business.prices(S.business, d).seat)}${secondary('setAll', t('Apply all', 'အားလုံး သတ်မှတ်ရန်'))}</div><div class="priceGrid">${Object.entries(
     d.prices,
   )
     .map(([s, p]) => num('price' + s, s, p))
@@ -1422,14 +1405,15 @@ function priceEditor() {
 }
 function tripForm() {
   const d = tripDraft,
-    opts = cities.map((c) => [c, c])
+    opts = (from, selected) =>
+      [...new Set([selected, ...Business.options(S.business, from)])].map((c) => [c, c])
   popup(
     t(d.id ? 'Review trip' : 'New trip', d.id ? 'ခရီးစဉ်စစ်ရန်' : 'ခရီးစဉ်အသစ်'),
     '<div class="tripEditor"><div class="stack">' +
       select('who', t('Driver & vehicle', 'ယာဉ်မောင်းနှင့်ကား'), driverOpts(), d.driver) +
       fields(
-        select('from', t('From', 'ထွက်ခွာရာ'), opts, d.from),
-        select('to', t('To', 'သွားမည့်နေရာ'), opts, d.to),
+        select('from', t('From', 'ထွက်ခွာရာ'), opts(null, d.from), d.from),
+        select('to', t('To', 'သွားမည့်နေရာ'), opts(d.from, d.to), d.to),
         field('date', t('Date', 'နေ့'), d.date, 'type="date" min="' + day() + '"'),
         field('time', t('Time · MMT', 'ထွက်ချိန် · MMT'), d.time, 'type="time"'),
         num('durationMinutes', t('Trip duration · minutes', 'ခရီးကြာချိန် · မိနစ်'), Schedule.duration(d)),
@@ -1496,7 +1480,7 @@ function publish() {
   if (
     !d.date ||
     !d.time ||
-    d.from === d.to ||
+    !Business.route(S.business, d) ||
     !Schedule.future(d, live.now()) ||
     !driverOpts().some(([id]) => id === d.driver)
   )
@@ -1634,10 +1618,10 @@ function seatPage() {
     names = living(b).map((r) => r.seat),
     avail = free(d, b.id)
   const opts = openTrips()
-    .filter((x) => bookable(x) && free(x, b.id).length)
+    .filter((x) => bookable(x, book(b.id)?.trip === x.id) && free(x, b.id).length)
     .map((x) => [x.id, `#${x.id} · ${x.from} → ${x.to} · ${date(x.date)} ${x.time}`])
   const invalid = names.filter((id) => !avail.includes(id))
-  const blocked = !bookable(d) || !avail.length
+  const blocked = !bookable(d, book(b.id)?.trip === d.id) || !avail.length
   if (blocked) opts.unshift([d.id, t('Select another departure', 'အခြားခရီးစဉ်ရွေးပါ')])
   const chair = (id) =>
     `<div class="chair">${btn('seat:' + id, avail.includes(id) ? id : ic('lock-keyhole', 15), 'seat ' + (avail.includes(id) ? (names.includes(id) ? 'selected' : '') : 'taken'), id, !avail.includes(id))}${fmt(d.prices[id])}</div>`
@@ -1684,10 +1668,13 @@ function readRider() {
     pickup: value('pickup'),
     drop: value('drop'),
     extra: number('extra'),
+    parcelCount: value('parcelCount') === '' ? null : number('parcelCount'),
     note: value('note'),
   })
 }
 function riderForm() {
+  const d = trip(bookDraft.trip),
+    rates = Business.prices(S.business, d)
   const b = bookDraft,
     r = living(b)[seatIndex]
   popup(
@@ -1718,8 +1705,21 @@ function riderForm() {
             `<div>${field(k, i ? t('Drop-off', 'ဆင်းရန်') : t('Pickup', 'ကြိုရန်'), r[k])}${link('pin:' + (i ? 'end' : 'pin'), ic('map-pin', 15) + t('Set map pin', 'မြေပုံရွေးရန်'))}</div>`,
         ),
       ) +
+      '<small>' +
+      esc(
+        [Business.area(S.business, d.from, 'pickup'), Business.area(S.business, d.to, 'drop')]
+          .filter(Boolean)
+          .join(' → '),
+      ) +
+      '</small>' +
       field('note', t('Notes', 'မှတ်ချက်'), r.note) +
       fields(
+        field(
+          'parcelCount',
+          t('Parcels', 'ပါဆယ်') + ' · ' + money(rates.parcel) + ' ×',
+          r.parcelCount ?? '',
+          'type="number" min="0" max="' + rates.limit + '" placeholder="0"',
+        ),
         num('extra', t('Parcel fee', 'ပါဆယ်ခ'), r.extra),
         field('promoName', t('Promo code', 'လျှော့စျေးကုဒ်'), b.promo),
       ),
@@ -1780,7 +1780,7 @@ function saveBooking() {
     }
   }
   if (b.id && pendingAmount(b) > due(b)) return flash('Review pending payments first')
-  if (!bookable(d)) {
+  if (!bookable(d, book(b.id)?.trip === d.id)) {
     seatPage()
     return flash(t('Choose another departure.', 'အခြားခရီးစဉ်ရွေးပါ။'))
   }
@@ -1796,7 +1796,7 @@ function saveBooking() {
       const latest = trip(b.trip)
       if (
         latest &&
-        (!bookable(latest) ||
+        (!bookable(latest, book(b.id)?.trip === latest.id) ||
           rs.some((r) => !free(latest, b.id).includes(r.seat)) ||
           quote !==
             Schedule.quote(
@@ -1805,10 +1805,7 @@ function saveBooking() {
             ))
       ) {
         for (const r of rs) {
-          if (
-            !b.id ||
-            !book(b.id)?.riders.some((x) => x.seat === r.seat && latest.id === book(b.id)?.trip)
-          )
+          if (!b.id || !book(b.id)?.riders.some((x) => x.seat === r.seat && latest.id === book(b.id)?.trip))
             r.price = latest.prices[r.seat] || 0
         }
         seatPage()
@@ -1849,7 +1846,8 @@ function showBook(b) {
         ) +
           `<small>${esc(r.pickup)} → ${esc(r.drop)} ${esc(r.note || '')}</small>` +
           line(
-            t('Fare + parcel − promo', 'ခုံ + ပါဆယ် − လျှော့စျေး'),
+            t('Fare + parcel − promo', 'ခုံ + ပါဆယ် − လျှော့စျေး') +
+              (r.parcelCount ? ' (' + r.parcelCount + ')' : ''),
             `${fmt(r.price)} + ${fmt(r.extra)} − ${fmt(r.discount)}`,
           ) +
           (r.state ? line(t('Passenger status', 'ခရီးသည်အခြေအနေ'), esc(r.state)) : '') +
@@ -1865,10 +1863,7 @@ function showBook(b) {
                 !['dropped', 'absent'].includes(r.state) &&
                 can('book') &&
                 can('map')
-                  ? link(
-                      'sendTracking:' + b.id + '-' + r.seat,
-                      t('Share tracking link', 'တည်နေရာလင့်ခ် မျှဝေရန်'),
-                    )
+                  ? link('sendTracking:' + b.id + '-' + r.seat, t('Share tracking link', 'တည်နေရာလင့်ခ် မျှဝေရန်'))
                   : '') + link('places:' + b.id + '-' + r.seat, t('Map pins', 'တည်နေရာ')),
                 editable && b.status === 'Confirmed' && can('cash')
                   ? link(
@@ -1891,10 +1886,7 @@ function showBook(b) {
       (scheduleIssue(d) ? info(scheduleIssue(d)) : '') +
       line(t('Booked by', 'ဝယ်ပေးသူ'), esc(b.owner) + ' · ' + telephone(b.phone)) +
       line(t('Trip', 'ခရီးစဉ်'), code('TR', d.id) + ' · ' + d.date + ' · ' + d.time) +
-      row(
-        sub(money(total(b)), t('Total fare', 'ကျသင့်ငွေ')),
-        sub(money(due(b)), t('Outstanding', 'ကျန်ငွေ')),
-      ) +
+      row(sub(money(total(b)), t('Total fare', 'ကျသင့်ငွေ')), sub(money(due(b)), t('Outstanding', 'ကျန်ငွေ'))) +
       (editable
         ? row(
             badge(paid(b)),
@@ -1912,10 +1904,8 @@ function showBook(b) {
       riders,
     actrow(
       b.status === 'Pending' ? danger('rejectBook:' + b.id, t('Reject', 'ငြင်းရန်')) : '',
-      live && !pendingAmount(b)
-        ? secondary('editBook:' + b.id, t('Edit / transfer', 'ပြင် / ပြောင်းရန်'))
-        : '',
-      b.status === 'Pending' && bookable(d)
+      live && !pendingAmount(b) ? secondary('editBook:' + b.id, t('Edit / transfer', 'ပြင် / ပြောင်းရန်')) : '',
+      b.status === 'Pending' && bookable(d, true)
         ? btn('accept:' + b.id, t('Accept booking', 'အတည်ပြုရန်'))
         : btn('trip:' + d.id, t('View trip', 'ခရီးစဉ်ကြည့်ရန်')),
     ),
@@ -1940,9 +1930,7 @@ function transfer(b) {
 function receiver(s) {
   if (s.provider) return s
   const list = S.methods.filter((m) => m.active && m.name === s.method)
-  return list.length === 1
-    ? { provider: list[0].id, account: list[0].phone, receiver: list[0].account }
-    : {}
+  return list.length === 1 ? { provider: list[0].id, account: list[0].phone, receiver: list[0].account } : {}
 }
 function slip(s) {
   const b = book(s.booking)
@@ -1996,34 +1984,58 @@ function slip(s) {
 async function showOperations() {
   if (role().id !== 1) return denied()
   try {
-    const response = await fetch('/api/operations', {cache:'no-store'})
+    const response = await fetch('/api/operations', { cache: 'no-store' })
     if (!response.ok) throw Error()
     const m = await response.json()
     const metric = (en, my, value) => line(t(en, my), esc(value))
-    popup(t('System health','စနစ်အခြေအနေ'),
+    popup(
+      t('System health', 'စနစ်အခြေအနေ'),
       card(
-        metric('Database','ဒေတာဘေ့စ်', m.dbMs + ' ms · ' + m.dbMB + ' MB') +
-        metric('DB pool limit / queued requests','ချိတ်ဆက်မှုကန့်သတ်ချက် / စောင့်ခဲ့ရမှု',m.poolLimit+' / '+m.queued) +
-        metric('Memory / CPU time','မှတ်ဉာဏ် / CPU အချိန်',m.rssMB+' MB / '+m.cpuSeconds+' s') +
-        metric('Worker uptime','စတင်ချိန်မှ', m.uptime+' s')) +
-      card(
-        metric('Requests / active','တောင်းဆိုမှု / လက်ရှိ',m.requests+' / '+m.busy) +
-        metric('p95 · last 512 / over 2s','p95 · နောက်ဆုံး ၅၁၂ / ၂ စက္ကန့်ကျော်',m.p95+' ms / '+m.slow) +
-        metric('409 / 429 / 5xx','409 / 429 / 5xx', [m.conflicts,m.limited,m.errors].join(' / ')) +
-        metric('Last server error','နောက်ဆုံးအမှား',m.lastError || '—')) +
-      card('<h3>'+t('Retention review','ဖိုင်သက်တမ်းစစ်ရန်')+'</h3>' +
-        metric('Rejected IDs · 90 days','ပယ်ထားသော စာရွက်စာတမ်း · ရက် ၉၀',m.review.filter(x=>x.category!=='payment').reduce((a,x)=>a+Number(x.total),0)) +
-        metric('Payment proofs · 7 years','ငွေလွှဲပုံ · ၇ နှစ်',m.review.find(x=>x.category==='payment')?.total || 0) +
-        '<small>'+t('Review only. No automatic deletion.','စစ်ဆေးရန်သာ။ အလိုအလျောက် မဖျက်ပါ။')+'</small>'),
-      btn('operations',t('Refresh','ပြန်စစ်ရန်')))
-  } catch { flash(t('System check failed','စနစ်စစ်ဆေး၍ မရပါ')) }
+        metric('Database', 'ဒေတာဘေ့စ်', m.dbMs + ' ms · ' + m.dbMB + ' MB') +
+          metric(
+            'DB pool limit / queued requests',
+            'ချိတ်ဆက်မှုကန့်သတ်ချက် / စောင့်ခဲ့ရမှု',
+            m.poolLimit + ' / ' + m.queued,
+          ) +
+          metric('Memory / CPU time', 'မှတ်ဉာဏ် / CPU အချိန်', m.rssMB + ' MB / ' + m.cpuSeconds + ' s') +
+          metric('Worker uptime', 'စတင်ချိန်မှ', m.uptime + ' s'),
+      ) +
+        card(
+          metric('Requests / active', 'တောင်းဆိုမှု / လက်ရှိ', m.requests + ' / ' + m.busy) +
+            metric('p95 · last 512 / over 2s', 'p95 · နောက်ဆုံး ၅၁၂ / ၂ စက္ကန့်ကျော်', m.p95 + ' ms / ' + m.slow) +
+            metric('409 / 429 / 5xx', '409 / 429 / 5xx', [m.conflicts, m.limited, m.errors].join(' / ')) +
+            metric('Last server error', 'နောက်ဆုံးအမှား', m.lastError || '—'),
+        ) +
+        card(
+          '<h3>' +
+            t('Retention review', 'ဖိုင်သက်တမ်းစစ်ရန်') +
+            '</h3>' +
+            metric(
+              'Rejected IDs · 90 days',
+              'ပယ်ထားသော စာရွက်စာတမ်း · ရက် ၉၀',
+              m.review.filter((x) => x.category !== 'payment').reduce((a, x) => a + Number(x.total), 0),
+            ) +
+            metric(
+              'Payment proofs · 7 years',
+              'ငွေလွှဲပုံ · ၇ နှစ်',
+              m.review.find((x) => x.category === 'payment')?.total || 0,
+            ) +
+            '<small>' +
+            t('Review only. No automatic deletion.', 'စစ်ဆေးရန်သာ။ အလိုအလျောက် မဖျက်ပါ။') +
+            '</small>',
+        ),
+      btn('operations', t('Refresh', 'ပြန်စစ်ရန်')),
+    )
+  } catch {
+    flash(t('System check failed', 'စနစ်စစ်ဆေး၍ မရပါ'))
+  }
 }
 function accountMenu() {
   popup(
     t('Office account', 'ရုံးအကောင့်'),
     person({ ...actor(), phone: role().name, id: 0 }) +
       (role().id === 1 ? entry('accounts', 'users', t('User accounts', 'အကောင့်များ')) : '') +
-      (role().id === 1 ? entry('operations', 'settings', t('System health','စနစ်အခြေအနေ')) : '') +
+      (role().id === 1 ? entry('operations', 'settings', t('System health', 'စနစ်အခြေအနေ')) : '') +
       entry('password', 'lock', t('Change password', 'စကားဝှက်ပြောင်းရန်')),
     btn('logout', t('Sign out', 'ထွက်ရန်')),
   )
@@ -2049,7 +2061,8 @@ function render() {
   document.documentElement.lang = S.my ? 'my' : 'en'
   if (!can(view)) view = areas.find(can)
   app.innerHTML =
-    sidebar() + `<div class="work">${live.bar()}${header()}<main data-page="${view}">${pages[view]()}</main></div>`
+    sidebar() +
+    `<div class="work">${live.bar()}${header()}<main data-page="${view}">${pages[view]()}</main></div>`
   if (view === 'map') Geo.mount({ role: 'office', trip: mapTrip })
   save()
 }
@@ -2114,11 +2127,7 @@ function search(v) {
   for (const [k, a, arr] of [
     ['trips', 'trip', S.trips.map((d) => [d.id, `${code('TR', d.id)} · ${d.from} → ${d.to}`])],
     ['drivers', 'driver', S.drivers.map((d) => [d.id, d.name + ' · ' + d.phone])],
-    [
-      'bookings',
-      'book',
-      S.bookings.map((b) => [b.id, code('BK', b.id) + ' · ' + b.owner + ' · ' + b.phone]),
-    ],
+    ['bookings', 'book', S.bookings.map((b) => [b.id, code('BK', b.id) + ' · ' + b.owner + ' · ' + b.phone])],
   ]) {
     if (!can(k)) continue
     list.push(
@@ -2169,8 +2178,7 @@ function act(a, b) {
   if (restrictions[a] && !can(restrictions[a])) return denied()
   for (const [k, actions] of Object.entries(access))
     if (actions.split(' ').includes(a) && !can(k)) return denied()
-  if (['role', 'saveRole', 'deleteRole', 'reset', 'resetYes'].includes(a) && role().id !== 1)
-    return denied()
+  if (['role', 'saveRole', 'deleteRole', 'reset', 'resetYes'].includes(a) && role().id !== 1) return denied()
   const d = trip(n),
     dr = drv(n),
     bk = book(n),
@@ -2272,9 +2280,7 @@ function act(a, b) {
           idFiles.some((f) => f && f.status !== 'Verified') ||
           (dr.documentsRequired && (!idFiles[0] || !idFiles[1]))
         )
-          return flash(
-            t('Verify the licence and NRC in Files first.', 'ဖိုင်များထဲမှ လိုင်စင်နှင့် မှတ်ပုံတင်ကို ဦးစွာစစ်ပေးပါ။'),
-          )
+          return flash(t('Verify the licence and NRC in Files first.', 'ဖိုင်များထဲမှ လိုင်စင်နှင့် မှတ်ပုံတင်ကို ဦးစွာစစ်ပေးပါ။'))
       }
       if (a !== 'approve' && openTrips().some((x) => x.driver === n))
         return flash(t('Reassign open trips first.', 'ခရီးစဉ် အရင်ပြောင်းပါ'))
@@ -2372,11 +2378,8 @@ function act(a, b) {
     }
     case 'reassignYes':
       if (!value('reason')) return flash(t('Enter a reason', 'အကြောင်းပြချက်ထည့်ပါ'))
-      return commitFinance(
-        'reassign',
-        n,
-        { driver: number('replacement'), reason: value('reason') },
-        () => showTrip(trip(n)),
+      return commitFinance('reassign', n, { driver: number('replacement'), reason: value('reason') }, () =>
+        showTrip(trip(n)),
       )
     case 'cancelTrip':
       return cancellation('cancelTripYes:' + n)
@@ -2403,9 +2406,7 @@ function act(a, b) {
         row = B.riders.find((x) => x.seat === b)
       if (row) {
         if (row.paid || row.cash || B.id)
-          return flash(
-            t('For existing reservations, select a new seat to replace one.', 'ထိုင်ခုံအသစ်ကို ရွေးပါ။'),
-          )
+          return flash(t('For existing reservations, select a new seat to replace one.', 'ထိုင်ခုံအသစ်ကို ရွေးပါ။'))
         B.riders = B.riders.filter((x) => x !== row)
       } else if (!B.id && living(B).some((r) => !free(D).includes(r.seat))) {
         const displaced = living(B).find((r) => !free(D).includes(r.seat))
@@ -2595,9 +2596,7 @@ function act(a, b) {
       return popup(
         t('Manual refund', 'ငွေပြန်အမ်းရန်'),
         sub(esc(r.name), seat + ' · ' + esc(r.cancelSource || 'Legacy')) +
-          info(
-            esc(r.cancelReason || t('Check prior payments before refunding.', 'အရင်အမ်းပြီးငွေကို အရင်စစ်ပါ။')),
-          ) +
+          info(esc(r.cancelReason || t('Check prior payments before refunding.', 'အရင်အမ်းပြီးငွေကို အရင်စစ်ပါ။'))) +
           line(t('Refund due', 'ပြန်အမ်းရန်'), money(Finance.target(r))) +
           line(t('Refunded', 'အမ်းပြီး'), money(r.refund || 0)) +
           (r.refunds || [])
@@ -2613,9 +2612,7 @@ function act(a, b) {
               ])
             : '') +
           line(t('Remaining', 'ကျန်ငွေ'), money(left)) +
-          (left
-            ? num('amt', 'MMK', left) + field('reference', t('Refund reference', 'ငွေပြန်အမ်းအမှတ်'))
-            : ''),
+          (left ? num('amt', 'MMK', left) + field('reference', t('Refund reference', 'ငွေပြန်အမ်းအမှတ်')) : ''),
         left ? btn('saveRefund:' + b, t('Confirm refund', 'အမ်းပြီးကြောင်းအတည်ပြုရန်')) : badge('Completed'),
       )
     }
@@ -2647,8 +2644,7 @@ function act(a, b) {
       )
     }
     case 'saveMethod': {
-      if (!value('provider') || !value('phone') || !value('accountName'))
-        return flash('Complete all fields')
+      if (!value('provider') || !value('phone') || !value('accountName')) return flash('Complete all fields')
       const v = {
         id: n || idFor(S.methods),
         name: value('provider'),
@@ -2689,15 +2685,10 @@ function other(a, b, n) {
       const plan = planFor(selected)
       if (!selected.length && !plan.recoveryAmount) return
       if (selected.some((d) => account(d).remaining || db(d).some((b) => pendingAmount(b))))
-        return flash(
-          t('Clear passenger balances and review transfers first.', 'ခရီးသည်ကျန်ငွေနှင့် ငွေလွှဲမှတ်တမ်း စစ်ပါ။'),
-        )
+        return flash(t('Clear passenger balances and review transfers first.', 'ခရီးသည်ကျန်ငွေနှင့် ငွေလွှဲမှတ်တမ်း စစ်ပါ။'))
       if (plan.blocked)
         return flash(
-          t(
-            'Resolve cash-out requests or select more trips.',
-            'ငွေထုတ်တောင်းဆိုမှုများကို စစ်ပါ သို့မဟုတ် ခရီးစဉ်ထပ်ရွေးပါ။',
-          ),
+          t('Resolve cash-out requests or select more trips.', 'ငွေထုတ်တောင်းဆိုမှုများကို စစ်ပါ သို့မဟုတ် ခရီးစဉ်ထပ်ရွေးပါ။'),
         )
       return popup(
         t('Confirm settlement', 'ငွေရှင်းရန်'),
@@ -3007,10 +2998,7 @@ function other(a, b, n) {
         ) +
           area('msg', t('Message', 'စာသား')) +
           info(
-            t(
-              'Send to the selected accounts · 500 characters max',
-              'ရွေးထားသောအကောင့်များသို့ ပို့မည် · စာလုံး ၅၀၀ အထိ',
-            ),
+            t('Send to the selected accounts · 500 characters max', 'ရွေးထားသောအကောင့်များသို့ ပို့မည် · စာလုံး ၅၀၀ အထိ'),
           ),
         btn('post', t('Send announcement', 'ကြေညာချက်ပို့ရန်')),
       )
@@ -3092,6 +3080,25 @@ document.addEventListener('change', (e) => {
       case 'all':
         chosen = o.checked ? settlementRows().map((d) => d.id) : []
         break
+      case 'from':
+      case 'to': {
+        if (!$('#prices')) return
+        const pair = Business.pair(S.business, value('from'), value('to'))
+        $('#from').value = pair.from
+        Object.assign(tripDraft, pair)
+        const pricing = Business.prices(S.business, pair)
+        $('#to').replaceChildren(
+          ...Business.options(S.business, pair.from).map((name) => new Option(name, name)),
+        )
+        $('#to').value = pair.to
+        $('#durationMinutes').value = pricing.duration
+        for (const seat in tripDraft.prices)
+          if (number('price' + seat) > 0) tripDraft.prices[seat] = pricing.seat
+          else tripDraft.prices[seat] = 0
+        $('#prices').innerHTML = priceEditor()
+        scheduleHint()
+        return
+      }
       case 'who':
         setLayout(+o.value)
         $('#prices').innerHTML = priceEditor()
@@ -3109,6 +3116,7 @@ document.addEventListener('change', (e) => {
         living(b).forEach((r, i) => {
           r.seat = avail[i]
           r.price = d.prices[r.seat]
+          if (r.parcelCount != null) r.extra = r.parcelCount * Business.prices(S.business, d).parcel
         })
         return seatPage()
       }
@@ -3118,6 +3126,12 @@ document.addEventListener('change', (e) => {
   render()
 })
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'parcelCount') {
+    const prices = Business.prices(S.business, trip(bookDraft.trip))
+    $('#extra').value = number('parcelCount') * prices.parcel
+    return
+  }
+  if (e.target.id === 'extra' && $('#parcelCount')) $('#parcelCount').value = ''
   const o = e.target
   if (['time', 'date', 'durationMinutes'].includes(o.id)) scheduleHint()
   if (o.id === 'search') search(o.value)
@@ -3148,6 +3162,7 @@ function driverLink(d) {
 }
 function officeAction(a, b) {
   if (live.busy) return
+  if (a.startsWith('config')) return OfficeConfig.actConfig(a, b)
   officeMessage = ''
   const p = { ref: b }
   if (

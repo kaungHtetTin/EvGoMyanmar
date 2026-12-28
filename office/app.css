@@ -1481,11 +1481,13 @@ dialog::backdrop {
   padding-top: 9px;
 }
 @media screen {
-  main, dialog {
+  main,
+  dialog {
     --space-3: 8px;
     --space-2: 6px;
   }
-  main h3, dialog h3 {
+  main h3,
+  dialog h3 {
     font-size: 14px;
   }
   .card.stack:not(.flat) {
@@ -1498,7 +1500,9 @@ dialog::backdrop {
   .dhead h2 {
     font-size: 17px;
   }
-  .line, .entry, .qitem {
+  .line,
+  .entry,
+  .qitem {
     gap: 8px;
   }
   .seatrow + .seatrow {
@@ -1565,7 +1569,8 @@ dialog::backdrop {
     grid-column: 1 / -1;
     font-size: 12px;
   }
-  .stat .tile, .qitem .tile {
+  .stat .tile,
+  .qitem .tile {
     width: 23px;
     height: 23px;
     border-radius: 7px;
@@ -1588,7 +1593,7 @@ dialog::backdrop {
   .sub {
     line-height: 1.26;
   }
-  html[lang=my] .sub {
+  html[lang='my'] .sub {
     line-height: 1.55;
   }
   td .iconbtn {
@@ -1622,12 +1627,12 @@ dialog::backdrop {
   }
 }
 @media screen and (min-width: 1180px) {
-  main[data-page=staff] {
+  main[data-page='staff'] {
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     align-items: start;
   }
-  main[data-page=staff] .heading {
+  main[data-page='staff'] .heading {
     grid-column: 1 / -1;
   }
   .heading:has(.directoryTools) > div:first-child {
@@ -1650,7 +1655,7 @@ dialog::backdrop {
   .directoryTools .filters {
     flex: 1 1 255px;
   }
-  .directoryTools .filters :is(input,select) {
+  .directoryTools .filters :is(input, select) {
     min-height: 37px;
   }
   .heading .directoryTools .actions {
@@ -1669,7 +1674,9 @@ dialog::backdrop {
   .entry {
     min-height: 40px;
   }
-  .dhead, .dbody, .dfoot {
+  .dhead,
+  .dbody,
+  .dfoot {
     padding: 9px 11px;
   }
   .dfoot {
@@ -1690,4 +1697,38 @@ dialog::backdrop {
   .directory tr:has(td:last-child .link) td:first-child:has(.item) {
     order: -2;
   }
+}
+.configTabs {
+  flex: none;
+}
+.configTable td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.configTable .path {
+  flex-wrap: wrap;
+}
+@media (min-width: 761px) {
+  .configTable td {
+    max-width: 220px;
+    padding-block: 7px;
+  }
+  .configTable td:last-child {
+    width: 74px;
+  }
+}
+@media (max-width: 620px) {
+  .configTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .configTabs button {
+    white-space: normal;
+    padding: 6px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+}
+.configTabs .on:hover {
+  color: white;
 }

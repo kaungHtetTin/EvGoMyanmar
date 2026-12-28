@@ -49,6 +49,16 @@ const live = {
       el.classList.toggle('offline', err)
     }
   },
+  logo() {
+    const name = this.model?.business?.brand || 'EV GO'
+    return (
+      '<div class="brand"><img src="assets/mark.svg" alt="">' +
+      (name === 'EV GO'
+        ? 'EV<span>GO</span>'
+        : '<b class="businessName" title="' + esc(name) + '">' + esc(name) + '</b>') +
+      '</div>'
+    )
+  },
   bar() {
     const role = this.role
     if (role === 'guest') return ''
@@ -59,7 +69,9 @@ const live = {
       role +
       '&mode=password">' +
       (document.documentElement.lang === 'my' ? 'စကားဝှက်' : 'Password') +
-      '</a><a href="/connect/">EV GO ↗</a><button type="button" data-act="logout">' +
+      '</a><a href="/connect/" class="company">' +
+      esc(this.model?.business?.brand || 'EV GO') +
+      ' ↗</a><button type="button" data-act="logout">' +
       (document.documentElement.lang === 'my' ? 'ထွက်ရန်' : 'Sign out') +
       '</button></div></div>'
     )
@@ -111,7 +123,8 @@ const live = {
               )
             }))
     if (changedAccess) {
-      document.querySelector('dialog[open]')?.close()
+      // The inbox has already received this account's refreshed notifications.
+      document.querySelector('dialog[open]:not(.inbox-panel)')?.close()
     } else if (!initial && !local && this.defer?.()) {
       this.status('Update pending', true)
       return
@@ -127,12 +140,12 @@ const live = {
       }
     this.me = item.me
     this.user = item.me.subject || item.me.id
-    const changed =
-      initial || local || expired || JSON.stringify(this.model) !== JSON.stringify(item.model)
+    const changed = initial || local || expired || JSON.stringify(this.model) !== JSON.stringify(item.model)
     this.revision = item.revision
     this.guestOrigin = item.guestOrigin || location.origin
     this.model = item.model
     if (changed) {
+      document.title = (item.model.business?.brand || 'EV GO') + ' · ' + this.role
       this.receive(item.model, initial, local, item.result)
       FileUI.refresh()
       Inbox.paint()
@@ -211,9 +224,9 @@ const live = {
         'settleYes',
       ].includes(action)
       const requestId = protectedAction
-        ? Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
-            n.toString(16).padStart(8, '0'),
-          ).join('')
+        ? Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(
+            '',
+          )
         : undefined
       const init = {
         method: 'POST',
@@ -245,9 +258,7 @@ const live = {
         this.status('Offline', true)
       }
       if (this.role === 'office') render()
-      ;(onError || toast)(
-        e.status ? e.message : 'Could not confirm save. Check your connection and refresh.',
-      )
+      ;(onError || toast)(e.status ? e.message : 'Could not confirm save. Check your connection and refresh.')
     } finally {
       this.busy = false
       document.body.classList.remove('syncbusy')

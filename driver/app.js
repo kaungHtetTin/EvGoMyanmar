@@ -10,7 +10,7 @@ const esc = (v) =>
 const fmt = (n) => n.toLocaleString('en-US'),
   money = (n) => fmt(n) + ' MMK'
 const t = (en, my) => (S.my ? my : en)
-const cities = ['Yangon', 'Mandalay', 'Bagan', 'Naypyitaw']
+const business = () => live.model?.business || Business.defaults()
 let allSeats = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const day = (offset = 0) => Schedule.day(offset, live.now())
 const date = (d) =>
@@ -62,8 +62,7 @@ const feature = (icon, title, sub) =>
   '</div></div>'
 const entry = (a, k, l) =>
   btn(a, '<span class="row">' + ic(k) + l + '</span>' + ic('chevron-right', 16), 'entry')
-const logo = '<div class="brand"><img src="assets/mark.svg" alt="">EV<span>GO</span></div>'
-const route = (d) => '<div class="route">' + d.from + ic('arrow-right', 17) + d.to + '</div>'
+const route = (d) => '<div class="route">' + esc(d.from) + ic('arrow-right', 17) + esc(d.to) + '</div>'
 const field = (name, label, value = '', attr = '') =>
   '<label>' +
   label +
@@ -115,13 +114,12 @@ function popup(title, s) {
 let vehicle = '',
   plate = ''
 const empty = () => ({
-  from: 'Yangon',
-  to: 'Mandalay',
+  ...Business.pair(business()),
   date: day(1),
   time: '10:30',
   durationMinutes: Schedule.defaults,
   rate: 10,
-  prices: Object.fromEntries(allSeats.map((id) => [id, 50000])),
+  prices: {},
   closed: [],
   stage: 'pending',
   riders: [],
@@ -161,7 +159,7 @@ let D = { id: 0, riders: [] },
   range = 1,
   amount = 0,
   previous = 'trips',
-  basePrice = 50000,
+  basePrice = 0,
   cashReturn = 'run'
 const validStages = ['pending', 'ready', 'pickup', 'road', 'done', 'declined']
 const stage = (d) =>
@@ -184,9 +182,7 @@ const yes = (action, en, my, k = 'arrow-right') => btn(action, t(en, my) + ic(k,
 const badge = (d) => tag(stage(d), d.stage === 'pending' || d.stage === 'declined' ? 'wait' : '')
 const upcoming = () =>
   S.trips
-    .filter(
-      (d) => d.stage === 'ready' && (d.riders.length || d.pending || Schedule.future(d, live.now())),
-    )
+    .filter((d) => d.stage === 'ready' && (d.riders.length || d.pending || Schedule.future(d, live.now())))
     .sort((a, b) => Schedule.start(a) - Schedule.start(b))
 const completed = () => S.trips.filter((d) => d.stage === 'done')
 const info = (d) =>
@@ -236,7 +232,7 @@ function nav(mobile) {
 function header() {
   return (
     '<header class="bar"><div class="shell between">' +
-    btn('home', logo + '<span class="driverBadge">Driver</span>', 'row') +
+    btn('home', live.logo() + '<span class="driverBadge">Driver</span>', 'row') +
     (signedIn() ? nav(false) : '') +
     '<div class="row">' +
     btn('lang', ic('globe', 16) + (S.my ? 'မြန်မာ' : 'EN'), 'lang', 'English / မြန်မာ') +
@@ -247,7 +243,7 @@ function header() {
     '</div></div></header>'
   )
 }
-const photoCity = (d) => (d.to === 'Naypyitaw' ? 'journey' : d.to)
+const photoCity = (d) => Business.picture(d.to)
 function tripRow(d, dest = 'open') {
   return btn(
     dest + ':' + d.id,
@@ -391,8 +387,7 @@ function home() {
     card(
       section(t('Upcoming trips', 'လာမည့်ခရီးစဉ်များ'), mini('trips', t('My trips', 'ခရီးစဉ်များ'))) +
         '<div class="rowsCompact">' +
-        (list.map((x) => tripRow(x)).join('') ||
-          '<small>' + t('No more trips', 'ခရီးစဉ်မရှိပါ') + '</small>') +
+        (list.map((x) => tripRow(x)).join('') || '<small>' + t('No more trips', 'ခရီးစဉ်မရှိပါ') + '</small>') +
         '</div>',
     ) +
     '</aside></div>' +
@@ -430,7 +425,14 @@ const select = (id, label, values, v) =>
     .map(([k, l]) => '<option value="' + k + '" ' + (v == k ? 'selected' : '') + '>' + l + '</option>')
     .join('') +
   '</select></label>'
-const cityOptions = cities.map((c) => [c, c])
+const cityOptions = (from) => Business.options(business(), from).map((c) => [c, c])
+function setRoute(from, to) {
+  Object.assign(draft, Business.pair(business(), from, to))
+  const prices = Business.prices(business(), draft)
+  draft.durationMinutes = prices.duration
+  basePrice = prices.seat
+  draft.prices = Object.fromEntries(allSeats.map((id) => [id, basePrice]))
+}
 function arrivalLabel() {
   const overlap = Schedule.conflict(S.trips, {
     ...draft,
@@ -452,8 +454,23 @@ function create() {
     card(row(feature('car-front', vehicle, plate), tag(t('Assigned', 'ချိတ်ထားပြီး')))) +
       card(
         section(t('Route', 'ခရီးလမ်းကြောင်း'), ib('swap', 'arrow-down-up', 'Swap cities')) +
-          select('from', t('From', 'စတင်ရာ'), cityOptions, draft.from) +
-          select('to', t('To', 'သွားမည့်နေရာ'), cityOptions, draft.to) +
+          select('from', t('From', 'စတင်ရာ'), cityOptions(), draft.from) +
+          select('to', t('To', 'သွားမည့်နေရာ'), cityOptions(draft.from), draft.to) +
+          '<small>' +
+          esc(
+            [
+              Business.area(business(), draft.from, 'pickup'),
+              Business.area(business(), draft.to, 'drop'),
+              t('Parcel', 'ပါဆယ်') +
+                ' · ' +
+                (Business.prices(business(), draft).limit
+                  ? fmt(Business.prices(business(), draft).parcel) + ' MMK'
+                  : '—'),
+            ]
+              .filter(Boolean)
+              .join(' / '),
+          ) +
+          '</small>' +
           '<div class="split">' +
           field('date', t('Departure date', 'ထွက်မည့်ရက်'), draft.date, 'type="date" min="' + day() + '"') +
           field('time', t('Time · MMT', 'ထွက်ချိန် · MMT'), draft.time, 'type="time"') +
@@ -485,12 +502,7 @@ function seat(id) {
   const closed = draft.closed.includes(id)
   return (
     '<div class="chair">' +
-    btn(
-      'chair:' + id,
-      closed ? ic('lock-keyhole', 16) : id,
-      'seat ' + (closed ? 'taken' : 'selected'),
-      id,
-    ) +
+    btn('chair:' + id, closed ? ic('lock-keyhole', 16) : id, 'seat ' + (closed ? 'taken' : 'selected'), id) +
     (closed ? id + ' · ' + t('Off', 'ပိတ်') : fmt(draft.prices[id])) +
     '</div>'
   )
@@ -529,10 +541,7 @@ function priceList(d) {
     '<div class="rows">' +
     Object.keys(d.prices)
       .map((id) =>
-        line(
-          t('Seat ', 'ထိုင်ခုံ ') + id,
-          d.closed.includes(id) ? t('Closed', 'ပိတ်ထားသည်') : money(d.prices[id]),
-        ),
+        line(t('Seat ', 'ထိုင်ခုံ ') + id, d.closed.includes(id) ? t('Closed', 'ပိတ်ထားသည်') : money(d.prices[id])),
       )
       .join('') +
     '</div>'
@@ -633,15 +642,11 @@ function detail() {
         ? yes('run', 'Resume trip', 'ခရီးဆက်ရန်')
         : d.stage === 'ready'
           ? !d.riders.length
-            ? '<div class="pale">' +
-              t('Waiting for confirmed passengers', 'ခရီးသည်အတည်ပြုရန် ကျန်သည်') +
-              '</div>'
+            ? '<div class="pale">' + t('Waiting for confirmed passengers', 'ခရီးသည်အတည်ပြုရန် ကျန်သည်') + '</div>'
             : yes('begin:' + d.id, 'Start pickup', 'စတင်ကြိုရန်', 'navigation')
           : yes('statement:' + d.id, 'View statement', 'ငွေရှင်းတမ်းကြည့်ရန်', 'wallet')) +
       ridersCard(d) +
-      card(
-        section(t('Trip payments', 'လက်ခံရငွေ'), link('collection', t('Details', 'အသေးစိတ်'))) + tripMoney(d),
-      ) +
+      card(section(t('Trip payments', 'လက်ခံရငွေ'), link('collection', t('Details', 'အသေးစိတ်'))) + tripMoney(d)) +
       card(
         entry('duplicate', 'copy', t('Duplicate trip', 'ခရီးစဉ်ပုံစံကူးမည်')) +
           entry('vehicle', 'car-front', t('Assigned vehicle', 'သတ်မှတ်ထားသောကား')) +
@@ -817,7 +822,7 @@ function person() {
 function riderMoney(r) {
   return (
     line(t('Seat fare', 'ထိုင်ခုံခ'), fmt(r.price)) +
-    line(t('Parcel fee', 'ပါဆယ်ခ'), fmt(r.extra)) +
+    line(t('Parcel fee', 'ပါဆယ်ခ') + (r.parcelCount ? ' × ' + r.parcelCount : ''), fmt(r.extra)) +
     (r.discount ? line(t('Discount', 'လျှော့စျေး'), '−' + fmt(r.discount)) : '') +
     line(t('Total fare', 'စုစုပေါင်း'), money(fare(r))) +
     rule +
@@ -852,11 +857,7 @@ function cash() {
     card(row(feature('user-round', r.id + ' · ' + r.name, r.phone), payTag(r)) + rule + riderMoney(r)) +
       (r.locked
         ? card(
-            feature(
-              'lock-keyhole',
-              money(r.cash) + ' · ' + t('Recorded', 'မှတ်တမ်းတင်ပြီး'),
-              stamp(r.recorded),
-            ) +
+            feature('lock-keyhole', money(r.cash) + ' · ' + t('Recorded', 'မှတ်တမ်းတင်ပြီး'), stamp(r.recorded)) +
               line(t('Receipt', 'ပြေစာ'), esc(r.receiptNo)) +
               '<p class="pale">' +
               t(
@@ -929,9 +930,7 @@ const settlementLabel = (d) =>
 function ranges() {
   return completed().filter(
     (d) =>
-      [d.finished === day(), d.finished >= day(-6), d.finished.startsWith(day().slice(0, 7)), true][
-        range
-      ],
+      [d.finished === day(), d.finished >= day(-6), d.finished.startsWith(day().slice(0, 7)), true][range],
   )
 }
 function statementRow(d) {
@@ -1085,15 +1084,13 @@ function batch() {
     'statement:' + D.id,
     card(
       row(settlementLabel(D), '<small>' + date(info?.date || list[0].finished) + '</small>') +
-        (info?.recoveryAmount
-          ? line(t('Cash due to office', 'ရုံးသို့ပေးရန်'), money(info.recoveryAmount))
-          : '') +
+        (info?.recoveryAmount ? line(t('Cash due to office', 'ရုံးသို့ပေးရန်'), money(info.recoveryAmount)) : '') +
         (info?.prior ? line(t('Previously settled', 'အရင်ရှင်းပြီးငွေ'), money(info.prior)) : '') +
         (info?.paid
           ? line(t('Cash-out', 'ကြိုထုတ်ငွေ') + ' #' + info.advanceIds.join(', #'), money(info.paid))
           : '') +
         line(netLabel(net), money(Math.abs(net))) +
-        line(t('Confirmed by', 'အတည်ပြုသူ'), 'EV GO Office'),
+        line(t('Confirmed by', 'အတည်ပြုသူ'), esc(business().brand)),
     ) + card(list.map(statementRow).join('')),
   )
 }
@@ -1297,7 +1294,11 @@ const screens = {
       t('Help & safety', 'အကူအညီ'),
       'profile',
       card(
-        feature('phone', 'EV GO Office', esc(live.model.support)) +
+        feature(
+          'phone',
+          esc(business().brand),
+          esc([live.model.support, business().address].filter(Boolean).join(' · ')),
+        ) +
           Safety.history(true) +
           telephone(live.model.support, t('Call office', 'ရုံးကို ဖုန်းဆက်ရန်')) +
           entry('sos', 'siren', t('Emergency SOS', 'အရေးပေါ် SOS')) +
@@ -1338,8 +1339,7 @@ const value = (id) => $('#' + id)?.value.trim() || ''
 const validAmount = (n) => Number.isSafeInteger(n) && n > 0 && n <= 999999999
 function error(txt) {
   if (!dlg.open) return toast(txt)
-  if (!$('#err'))
-    $('.dialogbody').insertAdjacentHTML('beforeend', '<small class="warn" id="err"></small>')
+  if (!$('#err')) $('.dialogbody').insertAdjacentHTML('beforeend', '<small class="warn" id="err"></small>')
   $('#err').textContent = txt
 }
 const ask = (title, body, action, label) =>
@@ -1361,13 +1361,16 @@ function act(a, b) {
       return dlg.close()
     case 'new':
     case 'duplicate':
+      if (!Business.active(business()).length)
+        return toast(t('No routes open. Contact the office.', 'လမ်းကြောင်းမရှိပါ။ ရုံးကို ဆက်သွယ်ပါ။'))
       draft = empty()
+      setRoute(draft.from, draft.to)
       draft.date = Schedule.suggest(
         S.trips,
         { ...draft, driver: live.me.subject, car: live.model.driver.car },
         live.now(),
       )
-      if (a === 'duplicate')
+      if (a === 'duplicate' && Business.route(business(), D))
         Object.assign(draft, {
           date: day(1),
           from: D.from,
@@ -1377,13 +1380,15 @@ function act(a, b) {
           prices: { ...D.prices },
           closed: [...D.closed],
         })
-      basePrice = draft.prices.B1 || 50000
+      basePrice = draft.prices.B1 || Business.prices(business(), draft).seat
       return go('create')
     case 'swap':
-      ;[draft.from, draft.to] = [draft.to, draft.from]
+      if (!Business.route(business(), { from: draft.to, to: draft.from }))
+        return toast(t('Reverse route unavailable', 'အပြန်လမ်းကြောင်း မရှိပါ'))
+      setRoute(draft.to, draft.from)
       break
     case 'prices':
-      if (draft.from === draft.to || !Schedule.future(draft, live.now()))
+      if (!Business.route(business(), draft) || !Schedule.future(draft, live.now()))
         return toast(
           t('Check route, future departure and duration.', 'လမ်းကြောင်း၊ မထွက်ရသေးသည့်အချိန်နှင့် ခရီးကြာချိန်ကို စစ်ပါ။'),
         )
@@ -1569,8 +1574,7 @@ function act(a, b) {
       break
     case 'request': {
       const amt = +value('amt')
-      if (!validAmount(amt) || amt > S.wallet.available)
-        return toast(t('Check the amount', 'ပမာဏ ပြန်စစ်ပါ'))
+      if (!validAmount(amt) || amt > S.wallet.available) return toast(t('Check the amount', 'ပမာဏ ပြန်စစ်ပါ'))
       return live.send('request', { amount: amt }, () => go('payout', true))
     }
     case 'alerts':
@@ -1623,6 +1627,10 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('input', ({ target: o }) => {
   if (view === 'create' && ['from', 'to', 'time', 'date', 'repeat', 'durationMinutes'].includes(o.id)) {
+    if (o.id === 'from' || o.id === 'to') {
+      setRoute(o.id === 'from' ? o.value : draft.from, o.id === 'to' ? o.value : draft.to)
+      return render()
+    }
     draft[o.id] = ['repeat', 'durationMinutes'].includes(o.id) ? Number(o.value) : o.value
     if ($('#arrival')) $('#arrival').textContent = arrivalLabel()
   }

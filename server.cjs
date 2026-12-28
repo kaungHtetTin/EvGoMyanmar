@@ -192,6 +192,7 @@ async function serve(req, res) {
       '/notifications.css',
       '/push-worker.js',
       '/schedule.js',
+      '/business.js',
       '/live.js',
       '/service.js',
       '/service.css',

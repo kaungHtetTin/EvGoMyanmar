@@ -3,8 +3,11 @@ const { recoveries, returnedByDriver } = require('./recovery.cjs')
 const Contact = require('../contact.js')
 const documents = require('./documents.cjs')
 const Schedule = require('../schedule.js')
+const Business = require('../business.js')
+const config = require('./business.cjs')
+const business = (s) => s.business || Business.defaults()
 const Finance = require('../finance.js')
-const { seed, access, day, cities, layoutFor, remain, living, total, due } = require('./seed.cjs')
+const { seed, access, day, layoutFor, remain, living, total, due } = require('./seed.cjs')
 const { randomUUID } = require('node:crypto')
 const get = (list, id) => list.find((v) => v.id === Number(id))
 const next = (list) => Math.max(0, ...list.map((v) => v.id)) + 1
@@ -76,8 +79,7 @@ const taken = (s, d) =>
 function collision(s, d) {
   const other = Schedule.conflict(s.trips, d)
   if (!other) return
-  const who =
-    other.driver === d.driver ? (other.car === d.car ? 'Driver and vehicle' : 'Driver') : 'Vehicle'
+  const who = other.driver === d.driver ? (other.car === d.car ? 'Driver and vehicle' : 'Driver') : 'Vehicle'
   check(
     false,
     who +
@@ -92,8 +94,13 @@ function collision(s, d) {
       ' MMT.',
   )
 }
-function bookable(s, d) {
-  return Schedule.open(d) && eligible(get(s.drivers, d.driver)) && !Schedule.conflict(s.trips, d)
+function bookable(s, d, existing = false) {
+  return (
+    Schedule.open(d) &&
+    (existing || !!Business.route(business(s), d)) &&
+    eligible(get(s.drivers, d.driver)) &&
+    !Schedule.conflict(s.trips, d)
+  )
 }
 function seatConflict(message) {
   throw Object.assign(Error(message), { status: 409 })
@@ -401,31 +408,18 @@ function project(s, role, user) {
     wallet: wallet(s, v.id),
     batches: s.batches
       .filter((b) => b.driver === v.id)
-      .map(
-        ({
-          id,
-          amount,
-          paid,
-          prior,
-          net,
-          recoveryAmount,
-          recoveryTrips,
-          advanceIds,
-          reopened,
-          date,
-        }) => ({
-          id,
-          amount,
-          paid,
-          prior,
-          net,
-          advanceIds,
-          recoveryAmount,
-          recoveryTrips,
-          reopened,
-          date,
-        }),
-      ),
+      .map(({ id, amount, paid, prior, net, recoveryAmount, recoveryTrips, advanceIds, reopened, date }) => ({
+        id,
+        amount,
+        paid,
+        prior,
+        net,
+        advanceIds,
+        recoveryAmount,
+        recoveryTrips,
+        reopened,
+        date,
+      })),
     payouts: s.payouts.filter((p) => p.driver === v.id).reverse(),
     support: s.support,
     emergency: s.emergency,
@@ -458,6 +452,10 @@ function passenger(s, user, a, p) {
       'Contact the office about this account.',
     )
     check(Array.isArray(p.riders) && p.riders.length > 0 && p.riders.length <= 13 && valid(p.parcels, 20))
+    const rates = Business.prices(business(s), d)
+    check(p.parcels <= rates.limit, 'Parcel limit changed. Review your booking.')
+    if (p.parcels && p.unitFee !== undefined && p.unitFee !== rates.parcel)
+      seatConflict('Parcel fee changed. Review your booking.')
     requireSeat(s, d, p.riders)
     checkQuote(d, p.riders, p.quote)
     const promo = p.promo ? s.promos.find((x) => x.active && x.name === p.promo) : null
@@ -468,7 +466,8 @@ function passenger(s, user, a, p) {
         price = d.prices[seat]
       check(valid(price) && price, 'Invalid seat price.')
       check(Contact.number(r.phone) && !s.blocked[r.phone], 'Check passenger phone.')
-      const extra = i === 0 ? p.parcels * 5000 : 0,
+      config.areas(business(s), d, { pickupPin: r.pickupPin, dropPin: r.dropPin })
+      const extra = i === 0 ? p.parcels * rates.parcel : 0,
         cut = Math.min(discount, price + extra)
       discount -= cut
       return {
@@ -482,6 +481,7 @@ function passenger(s, user, a, p) {
         end: pin(r.dropPin),
         price,
         extra,
+        parcelCount: i === 0 ? p.parcels : 0,
         discount: cut,
         paid: 0,
         cash: 0,
@@ -591,8 +591,7 @@ function driver(s, user, a, p) {
   }
   if (a === 'submit') {
     check(
-      cities.includes(p.from) &&
-        cities.includes(p.to) &&
+      Business.route(business(s), p) &&
         p.from !== p.to &&
         Schedule.future(p) &&
         Array.isArray(p.closed) &&
@@ -781,10 +780,7 @@ function office(s, user, a, p) {
     role = get(s.roles, staff?.role)
   const perm = Object.keys(access).find((k) => access[k].split(' ').includes(a))
   const allowed = (k) => staff?.active && role?.access.includes(k)
-  check(
-    staff?.active && (role?.id === 1 || allowed(perm) || a === 'publish'),
-    'Staff permission required.',
-  )
+  check(staff?.active && (role?.id === 1 || allowed(perm) || a === 'publish'), 'Staff permission required.')
   const [id, seat] = String(p.ref).split('-'),
     b = get(s.bookings, id),
     d = get(s.trips, id),
@@ -814,8 +810,7 @@ function office(s, user, a, p) {
       const paid = r.paid + r.cash
       check(
         valid(deduction, paid) &&
-          (!deduction ||
-            (source === 'Passenger' && p.reason && allowed('refund') && allowed('payments'))),
+          (!deduction || (source === 'Passenger' && p.reason && allowed('refund') && allowed('payments'))),
         'Only refund staff can apply a documented passenger policy deduction.',
       )
       const refundTarget = paid - deduction
@@ -878,13 +873,24 @@ function office(s, user, a, p) {
       s.announcements.unshift({ to: msg.to, text: text(msg.text, 500) })
       break
     }
+    case 'saveBusiness': {
+      s.business = config.normalize(p.business, s)
+      return log(
+        s,
+        staff.name,
+        'Business settings · ' +
+          s.business.cities.length +
+          ' cities · ' +
+          s.business.routes.length +
+          ' routes · ' +
+          s.business.parcel +
+          ' MMK/parcel',
+      )
+    }
     case 'resetYes':
       check(false, 'Reset is disabled.')
     case 'publish': {
-      check(
-        Array.isArray(p.trips) && p.trips.length > 0 && p.trips.length <= 31,
-        'Select 1–31 departures.',
-      )
+      check(Array.isArray(p.trips) && p.trips.length > 0 && p.trips.length <= 31, 'Select 1–31 departures.')
       const first = next(s.trips),
         ids = new Set()
       let firstSaved
@@ -902,7 +908,7 @@ function office(s, user, a, p) {
           'Only scheduled departures can be edited.',
         )
         check(
-          cities.includes(x.from) && cities.includes(x.to) && x.from !== x.to && Schedule.future(x),
+          Business.route(business(s), x) && x.from !== x.to && Schedule.future(x),
           'Choose a valid future departure in Myanmar time and a duration of 1–10080 minutes.',
         )
         check(eligible(v) && v.car === car?.id && car?.active, 'Check vehicle assignment.')
@@ -911,11 +917,11 @@ function office(s, user, a, p) {
             layoutFor(car.rows).length === Object.keys(x.prices).length &&
             layoutFor(car.rows).every((seat) => Object.hasOwn(x.prices, seat)) &&
             Object.values(x.prices).some(Boolean) &&
-            Object.values(x.prices).every(
-              (n) => valid(n) && (!n || (n >= s.min && (!s.max || n <= s.max))),
-            ),
+            Object.values(x.prices).every((n) => valid(n) && (!n || (n >= s.min && (!s.max || n <= s.max)))),
           'Check seats and fare limits.',
         )
+        if (old && taken(s, old).length)
+          check(old.from === x.from && old.to === x.to, 'Cannot change a booked route.')
         const saved = {
           id: old?.id || next(s.trips),
           shared: true,
@@ -1022,7 +1028,7 @@ function office(s, user, a, p) {
         tr = get(s.trips, x.trip)
       check(!x.id || old, 'Booking no longer available.')
       check(
-        bookable(s, tr) &&
+        bookable(s, tr, old?.trip === tr?.id) &&
           Array.isArray(x.riders) &&
           x.riders.every((r) => r && typeof r === 'object') &&
           living(x).length &&
@@ -1045,20 +1051,42 @@ function office(s, user, a, p) {
         )
         check(get(s.trips, old.trip).status === 'Scheduled')
       }
+      const rates = Business.prices(business(s), tr)
+      const count = living(x).reduce((n, r) => n + (r.parcelCount ?? 0), 0)
+      const previousCount = old ? living(old).reduce((n, r) => n + (r.parcelCount ?? 0), 0) : 0
+      check(
+        valid(count, old?.trip === tr.id ? Math.max(previousCount, rates.limit) : rates.limit),
+        'Check the booking parcel limit.',
+      )
       const rows = x.riders.map((r, i) => {
         const prev = old?.riders[i]
         check(
-          !s.blocked[r.phone] &&
-            valid(r.extra) &&
-            Contact.number(r.phone) &&
-            r.canceled === !!prev?.canceled,
+          !s.blocked[r.phone] && valid(r.extra) && Contact.number(r.phone) && r.canceled === !!prev?.canceled,
         )
         if (prev?.canceled) return prev
+        if (
+          !prev ||
+          old.trip !== tr.id ||
+          JSON.stringify([prev.pin, prev.end]) !== JSON.stringify([r.pin, r.end])
+        )
+          config.areas(business(s), tr, { pin: r.pin, end: r.end })
+        if (!rates.limit && r.extra)
+          check(prev && prev.extra === r.extra && old.trip === tr.id, 'Parcel service is paused.')
+        if (
+          r.parcelCount != null &&
+          (!prev || prev.extra !== r.extra || old.trip !== tr.id || prev.parcelCount !== r.parcelCount)
+        ) {
+          check(
+            valid(r.parcelCount, rates.limit) && r.extra === rates.parcel * r.parcelCount,
+            'Review parcel price and quantity.',
+          )
+        }
         return {
           seat: text(r.seat, 10),
           name: text(r.name),
           phone: text(r.phone, 32),
           extra: r.extra,
+          parcelCount: r.parcelCount ?? null,
           pickup: text(r.pickup, 500),
           drop: text(r.drop, 500),
           pin: pin(r.pin),
@@ -1106,7 +1134,7 @@ function office(s, user, a, p) {
     }
     case 'accept':
       check(
-        b?.status === 'Pending' && bookable(s, get(s.trips, b.trip)),
+        b?.status === 'Pending' && bookable(s, get(s.trips, b.trip), true),
         'This booking is no longer pending or departure is closed.',
       )
       b.status = 'Confirmed'
@@ -1184,19 +1212,13 @@ function office(s, user, a, p) {
     case 'saveCash': {
       unlocked(b)
       check(
-        b.status === 'Confirmed' &&
-          r &&
-          !r.canceled &&
-          valid(p.amount, remain(r) + r.cash) &&
-          !pending(s, b),
+        b.status === 'Confirmed' && r && !r.canceled && valid(p.amount, remain(r) + r.cash) && !pending(s, b),
         'Check seat balance and pending transfers.',
       )
       const reason = text(p.reason, 500),
         before = r.cash
       check(
-        !s.batches.some(
-          (batch) => batch.driver === r.cashDriver && batch.recoveryTrips?.includes(b.trip),
-        ),
+        !s.batches.some((batch) => batch.driver === r.cashDriver && batch.recoveryTrips?.includes(b.trip)),
         'Cash already reconciled.',
       )
       r.cashDriver ??= get(s.trips, b.trip).driver
@@ -1311,9 +1333,7 @@ function office(s, user, a, p) {
             t?.status === 'Completed' &&
             !t.batch &&
             t.driver === driver &&
-            s.bookings
-              .filter((x) => x.trip === t.id)
-              .every((x) => x.status !== 'Pending' && !pending(s, x)),
+            s.bookings.filter((x) => x.trip === t.id).every((x) => x.status !== 'Pending' && !pending(s, x)),
         ),
         'Select completed trips for one driver and review outstanding transfers.',
       )
@@ -1322,11 +1342,7 @@ function office(s, user, a, p) {
         totals.every((x) => !x.remaining),
         'Resolve passenger balances before settlement.',
       )
-      const plan = Finance.settlement(
-        wallet(s, driver),
-        totals,
-        trips.length === openTrips(s, driver).length,
-      )
+      const plan = Finance.settlement(wallet(s, driver), totals, trips.length === openTrips(s, driver).length)
       check(ids.length || plan.recoveryAmount > 0, 'No outstanding cash to reconcile.')
       check(
         JSON.stringify(p.recoveryTrips ?? []) === JSON.stringify(plan.recoveryTrips),
@@ -1352,10 +1368,7 @@ function office(s, user, a, p) {
     case 'reopenYes': {
       const batch = get(s.batches, id),
         reason = text(p.reason, 500)
-      check(
-        batch && !batch.reopened && batch.ids.length,
-        'Only completed trip settlements can be reopened.',
-      )
+      check(batch && !batch.reopened && batch.ids.length, 'Only completed trip settlements can be reopened.')
       batch.totals ??= batch.ids.map((tid) => balance(s, get(s.trips, tid)))
       for (const [i, tid] of batch.ids.entries()) {
         const t = get(s.trips, tid)
@@ -1439,9 +1452,7 @@ function office(s, user, a, p) {
         a + ' #' + id,
         cancelled[0]?.source || d?.cancelSource,
         cancelled[0]?.reason || d?.cancelReason,
-        ...cancelled.map(
-          (x) => 'BK-' + x.booking + ' ' + x.seat + ' · refund ' + x.refundTarget + ' MMK',
-        ),
+        ...cancelled.map((x) => 'BK-' + x.booking + ' ' + x.seat + ' · refund ' + x.refundTarget + ' MMK'),
       ].join(' · '),
       {
         cancelled,
