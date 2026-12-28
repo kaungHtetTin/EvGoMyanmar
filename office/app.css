@@ -1,12 +1,14 @@
 :root {
-  --sidebar: 224px;
+  --sidebar: 202px;
   --line: #e3e8ee;
   --muted: #647288;
   --ink: #101e35;
   --shadow: 0 2px 4px #10253d04, 0 1px 2px #10253d03;
-  --corner-lg: 16px;
-  --corner: 10px;
-  --touch: 39px;
+  --corner-lg: 12px;
+  --corner: 8px;
+  --touch: 34px;
+  --gutter: clamp(14px, 1.4vw, 26px);
+  --space: 12px;
 }
 body {
   background: #f5f7fa;
@@ -20,8 +22,8 @@ button,
   touch-action: manipulation;
 }
 .btn {
-  padding: 9px 15px;
-  min-height: 39px;
+  padding: 6px 12px;
+  min-height: var(--touch);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -81,11 +83,11 @@ aside {
   z-index: 6;
 }
 .brandbox {
-  min-height: 68px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 0 22px;
+  padding: 0 16px;
 }
 .brandbox > span {
   font-weight: 650;
@@ -97,7 +99,7 @@ aside {
 }
 .navScroll {
   overflow: auto;
-  padding: 0 13px 16px;
+  padding: 0 9px 12px;
   scrollbar-width: thin;
   flex: 1;
 }
@@ -106,19 +108,19 @@ aside h4 {
   text-transform: uppercase;
   color: #7d899a;
   letter-spacing: 0.095em;
-  margin: 22px 13px 8px;
+  margin: 15px 10px 5px;
 }
 aside h4:first-child {
-  margin-top: 12px;
+  margin-top: 7px;
 }
 .nav {
   width: 100%;
   display: flex;
   justify-content: flex-start;
-  padding: 10px 13px;
-  gap: 11px;
+  padding: 6px 10px;
+  gap: 9px;
   border-radius: 9px;
-  min-height: 40px;
+  min-height: 34px;
   font-weight: 530;
   color: #48576d;
   font-size: 13px;
@@ -163,13 +165,23 @@ aside h4:first-child {
 .work {
   margin-left: var(--sidebar);
 }
+body .work .syncbar {
+  padding-inline: var(--gutter);
+}
+@media screen and (min-width: 761px) {
+  .work .syncbar,
+  .work .syncbar a,
+  .work .syncbar button {
+    min-height: 28px;
+  }
+}
 header {
-  height: 68px;
+  height: 52px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(18px, 2.4vw, 42px);
+  padding: 0 var(--gutter);
   background: white;
   position: sticky;
   top: 0;
@@ -193,7 +205,7 @@ kbd {
   background: #f7f8fa;
 }
 .tools {
-  gap: 20px;
+  gap: 10px;
 }
 .language,
 .bell {
@@ -216,7 +228,7 @@ kbd {
 }
 .me {
   border-left: 1px solid var(--line);
-  padding-left: 20px;
+  padding-left: 14px;
   gap: 10px;
 }
 .me > .icon {
@@ -232,8 +244,8 @@ kbd {
 }
 .av,
 .tile {
-  height: 36px;
-  width: 36px;
+  height: 30px;
+  width: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -249,22 +261,21 @@ kbd {
 main {
   max-width: 1620px;
   margin: 0 auto;
-  padding: 24px clamp(18px, 2.4vw, 42px);
+  padding: var(--space) var(--gutter);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space);
 }
 .heading h1 {
-  font-size: 26px;
-  letter-spacing: -0.045em;
+  font-size: 22px;
+  letter-spacing: -0.035em;
 }
 .heading small {
   font-size: 13px;
-  margin-top: 5px;
+  margin-top: 1px;
 }
 .heading {
-  min-height: 54px;
-  margin-bottom: 2px;
+  min-height: 40px;
   flex-wrap: wrap;
 }
 .actions,
@@ -281,11 +292,11 @@ main {
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space);
 }
 .stat {
   display: block;
-  padding: 16px 18px 15px;
+  padding: 10px 13px;
   position: relative;
   overflow: hidden;
   text-align: left;
@@ -293,18 +304,23 @@ main {
 .stat:hover {
   border-color: #b2d2c6;
 }
+.stat .tile {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
 .stat .row {
-  gap: 10px;
+  gap: 7px;
   font-size: 13px;
   color: #47556a;
   font-weight: 540;
 }
 .statNum,
 .amount {
-  font-size: clamp(22px, 1.9vw, 32px);
+  font-size: clamp(20px, 1.7vw, 27px);
   font-weight: 680;
   letter-spacing: -0.05em;
-  margin-top: 11px;
+  margin-top: 4px;
   line-height: 1.2;
   color: var(--ink);
 }
@@ -319,8 +335,8 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
-  min-height: 19px;
+  margin-top: 2px;
+  min-height: 17px;
 }
 .statFoot span {
   font-size: 11.5px;
@@ -329,10 +345,10 @@ main {
 }
 .spark {
   width: 34%;
-  height: 31px;
+  height: 22px;
   position: absolute;
-  bottom: 14px;
-  right: 16px;
+  bottom: 10px;
+  right: 12px;
   overflow: visible;
 }
 .ink0,
@@ -372,7 +388,7 @@ main {
 .even {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(330px, 1fr);
-  gap: 18px;
+  gap: var(--space);
 }
 .even {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -386,8 +402,8 @@ main {
   flex-direction: column;
 }
 .phead {
-  padding: 16px 20px;
-  min-height: 58px;
+  padding: 8px 14px;
+  min-height: 44px;
   flex-wrap: wrap;
 }
 .phead h3 {
@@ -406,18 +422,18 @@ main {
   flex: 1;
   display: grid;
   grid-template-rows: repeat(4, 1fr);
-  padding: 0 20px 9px;
+  padding: 0 14px 5px;
 }
 .qitem {
   width: 100%;
   justify-content: flex-start;
   gap: 12px;
   border-top: 1px solid var(--line);
-  min-height: 54px;
+  min-height: 43px;
 }
 .qitem .tile {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
 }
 .qitem b {
   font-weight: 570;
@@ -438,7 +454,7 @@ td > .iconbtn {
   padding-bottom: 4px;
 }
 .chartbody {
-  padding: 0 20px 38px;
+  padding: 0 14px 31px;
 }
 .amount {
   font-size: 23px;
@@ -446,8 +462,8 @@ td > .iconbtn {
 }
 .chart {
   position: relative;
-  height: 162px;
-  margin: 25px 18px 6px 48px;
+  height: 110px;
+  margin: 15px 18px 6px 48px;
 }
 .plot {
   position: absolute;
@@ -506,7 +522,8 @@ td > .iconbtn {
 input,
 select,
 textarea {
-  min-height: 39px;
+  min-height: var(--touch);
+  padding-block: 6px;
   border-radius: 9px;
   max-width: 100%;
   font-size: 13px;
@@ -514,7 +531,7 @@ textarea {
 }
 label :is(input, select, textarea) {
   display: block;
-  margin-top: 6px;
+  margin-top: 4px;
   font-weight: 450;
 }
 label {
@@ -559,23 +576,23 @@ table {
 td,
 th {
   border-top: 1px solid #e9edf1;
-  padding: 12px 18px;
+  padding: 5px 10px;
 }
 td:first-child,
 th:first-child {
-  padding-left: 20px;
+  padding-left: 14px;
 }
 th {
   background: #f8f9fb;
   color: #66748a;
   font-size: 11.5px;
   font-weight: 570;
-  padding-block: 10px;
+  padding-block: 7px;
 }
 td:last-child,
 th:last-child {
   text-align: right;
-  padding-right: 20px;
+  padding-right: 14px;
 }
 tbody tr:hover {
   background: #fafcfb;
@@ -593,16 +610,16 @@ tbody tr:has(:checked) {
   letter-spacing: -0.012em;
 }
 .sub small {
-  margin: 3px 0 0;
+  margin: 0;
   font-size: 11.5px;
   font-weight: 450;
 }
 .item {
-  gap: 11px;
+  gap: 8px;
 }
 .thumb {
-  width: 44px;
-  height: 36px;
+  width: 34px;
+  height: 28px;
   border-radius: 8px;
   object-fit: cover;
 }
@@ -708,7 +725,7 @@ dialog::backdrop {
 .dfoot {
   background: white;
   position: sticky;
-  padding: 15px 20px;
+  padding: 10px 15px;
   z-index: 3;
 }
 .dhead {
@@ -721,8 +738,8 @@ dialog::backdrop {
   text-align: right;
 }
 .dbody {
-  padding: 20px;
-  gap: 15px;
+  padding: 15px;
+  gap: var(--space);
 }
 .dbody .path {
   font-size: 16px;
@@ -843,7 +860,7 @@ dialog::backdrop {
   overflow: auto;
 }
 .tabs button {
-  padding: 9px 14px;
+  padding: 7px 11px;
   white-space: nowrap;
   border-radius: 9px;
   color: var(--muted);
@@ -858,7 +875,7 @@ dialog::backdrop {
   box-shadow: none;
 }
 .pad {
-  padding: 16px 20px;
+  padding: 11px 14px;
 }
 .settlementFoot {
   border-top: 1px solid var(--line);
@@ -866,8 +883,8 @@ dialog::backdrop {
 .summary {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 18px;
-  padding: 6px 20px 22px;
+  gap: var(--space);
+  padding: 4px 14px 14px;
 }
 .summary b {
   font-size: 18px;
@@ -926,13 +943,13 @@ dialog::backdrop {
 .pin.drop {
   background: #3265bd;
 }
-@media (max-height: 840px) and (min-width: 981px) {
+@media (max-height: 740px) and (min-width: 981px) {
   aside h4 {
-    margin: 13px 12px 5px;
+    margin: 10px 10px 4px;
   }
   .nav {
-    min-height: 36px;
-    padding-block: 8px;
+    min-height: 32px;
+    padding-block: 5px;
   }
   .sideFoot {
     padding-block: 5px;
@@ -941,6 +958,7 @@ dialog::backdrop {
 @media (max-width: 1160px) {
   :root {
     --sidebar: 196px;
+    --space: 10px;
   }
   .brandbox {
     padding: 0 14px;
@@ -948,19 +966,15 @@ dialog::backdrop {
   .navScroll {
     padding-inline: 8px;
   }
-  .stats,
-  .duo {
-    gap: 12px;
-  }
   .stat {
-    padding: 13px;
+    padding: 9px 10px;
   }
   .duo {
     grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr);
   }
   .phead,
   .queue {
-    padding-inline: 15px;
+    padding-inline: 12px;
   }
   .qitem {
     gap: 8px;
@@ -975,7 +989,7 @@ dialog::backdrop {
   }
   td,
   th {
-    padding-inline: 12px;
+    padding-inline: 8px;
   }
   .summary {
     grid-template-columns: repeat(3, 1fr);
@@ -1011,7 +1025,7 @@ dialog::backdrop {
   }
   header {
     gap: 14px;
-    height: 62px;
+    height: 52px;
   }
   .tools {
     margin-left: auto;
@@ -1031,18 +1045,15 @@ dialog::backdrop {
   .me {
     padding-left: 14px;
   }
-  .heading h1 {
-    font-size: 24px;
-  }
-  main {
-    gap: 15px;
-    padding-top: 18px;
-  }
-  .chart {
-    height: 149px;
+  .nav {
+    min-height: 41px;
   }
 }
 @media (max-width: 760px) {
+  :root {
+    --touch: 40px;
+    --gutter: 10px;
+  }
   .duo,
   .even {
     grid-template-columns: 1fr;
@@ -1074,12 +1085,12 @@ dialog::backdrop {
     display: none;
   }
   tr {
-    padding: 12px 15px;
+    padding: 9px 11px;
     border-top: 1px solid var(--line);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 13px;
+    gap: 5px 11px;
   }
   td,
   td:first-child,
@@ -1143,14 +1154,13 @@ dialog::backdrop {
   }
 }
 @media (max-width: 540px) {
-  main {
-    padding: 16px 12px;
-    gap: 13px;
+  :root {
+    --space: 9px;
   }
   header {
     padding: 0 12px;
     gap: 9px;
-    height: 58px;
+    height: 50px;
   }
   .brand {
     font-size: 20px;
@@ -1183,7 +1193,7 @@ dialog::backdrop {
   }
   .heading {
     align-items: flex-start;
-    gap: 13px;
+    gap: 8px;
   }
   .heading .actions {
     width: 100%;
@@ -1192,24 +1202,16 @@ dialog::backdrop {
     flex: 1;
   }
   .heading h1 {
-    font-size: 23px;
+    font-size: 20px;
   }
   .queue {
     grid-template-columns: 1fr;
   }
   .stats {
-    gap: 10px;
-  }
-  .stat {
-    padding: 12px;
+    gap: 8px;
   }
   .stat .row {
     font-size: 12px;
-    gap: 7px;
-  }
-  .stat .tile {
-    width: 29px;
-    height: 29px;
   }
   .statNum {
     font-size: 20px;
@@ -1227,7 +1229,7 @@ dialog::backdrop {
     margin-top: 4px;
   }
   .chart {
-    height: 133px;
+    height: 105px;
     margin-left: 35px;
     margin-right: 8px;
   }
@@ -1244,8 +1246,8 @@ dialog::backdrop {
     font-size: 20px;
   }
   .phead {
-    min-height: 52px;
-    padding-block: 12px;
+    min-height: 44px;
+    padding-block: 8px;
   }
   .phead h3 {
     font-size: 15px;
