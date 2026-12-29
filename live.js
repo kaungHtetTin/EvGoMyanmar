@@ -77,7 +77,10 @@ const live = {
     )
   },
   async fetch(init, since = '') {
-    const headers = { ...init.headers }
+    const headers = { ...init.headers, 'X-EVGO-Sync': '1' }
+    const base = this.ticket,
+      previous = this.model
+    if (base) headers['X-EVGO-Base'] = base
     if (this.me) headers['X-EVGO-Account'] = String(this.me.id)
     const response = await fetch(this.url() + since, {
       ...init,
@@ -91,6 +94,19 @@ const live = {
     if (response.status === 204) return
     const item = await response.json()
     if (!response.ok) throw Object.assign(Error(item.error), { status: response.status })
+    if (item.patch) {
+      const { set, lists, drop } = item.patch
+      if (!previous || item.patch.base !== base) throw Error('Refresh required')
+      item.model = { ...previous, ...set }
+      for (const k of drop) delete item.model[k]
+      for (const [key, { order, changed }] of Object.entries(lists)) {
+        const rows = new Map(previous[key].map((row) => [row.id, row]))
+        for (const row of changed) rows.set(row.id, row)
+        item.model[key] = order ? order.map((id) => rows.get(id)) : [...rows.values()]
+        if (item.model[key].includes(undefined)) throw Error('Refresh required')
+      }
+      item.same = !drop.length && !Object.keys(lists).length && !Object.keys(set).length
+    }
     return item
   },
   apply(item, initial = false, local = false) {
@@ -140,7 +156,12 @@ const live = {
       }
     this.me = item.me
     this.user = item.me.subject || item.me.id
-    const changed = initial || local || expired || JSON.stringify(this.model) !== JSON.stringify(item.model)
+    const changed =
+      initial ||
+      local ||
+      expired ||
+      (item.patch ? !item.same : JSON.stringify(this.model) !== JSON.stringify(item.model))
+    this.ticket = item.ticket
     this.revision = item.revision
     this.guestOrigin = item.guestOrigin || location.origin
     this.model = item.model
@@ -164,8 +185,12 @@ const live = {
       if (!this.busy && mark === this.revision) {
         if (data) this.apply(data, initial)
         else this.status('Connected')
+        this.misses = 0
+        this.quiet = data ? 0 : Math.min((this.quiet || 0) + 1, 20)
       }
     } catch (e) {
+      this.ticket = null
+      this.misses = Math.min((this.misses || 0) + 1, 4)
       this.status('Reconnecting…', true)
       if (!this.revision)
         document.querySelector('#app').innerHTML =
@@ -179,17 +204,35 @@ const live = {
     this.defer = defer
     await this.refresh(true)
     // Let inactive tabs sleep. GPS has its own independent update interval.
-    let polling = false
+    let polling = false,
+      timer
+    const schedule = () => {
+      clearTimeout(timer)
+      if (document.hidden) return
+      const active = this.model?.trips?.some((d) => d.status === 'Active')
+      const delay = this.misses
+        ? Math.min(30000, 2000 * 2 ** this.misses)
+        : active
+          ? 3000
+          : this.quiet >= 10
+            ? 7000
+            : 3500
+      timer = setTimeout(poll, delay + Math.random() * 350)
+    }
     const poll = async () => {
-      if (document.hidden || polling || this.busy) return
+      clearTimeout(timer)
+      if (document.hidden || polling) return
+      if (this.busy) return schedule()
       polling = true
       try {
         await this.refresh(!this.revision)
       } finally {
         polling = false
+        schedule()
       }
     }
-    setInterval(poll, 3500)
+    schedule()
+    window.addEventListener('online', poll)
     window.addEventListener('focus', poll)
     document.addEventListener('visibilitychange', poll)
   },
@@ -316,3 +359,93 @@ async function copyTracking(url) {
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
+
+// Small lists render instantly. Larger directories use server-side filters and
+// bounded pages. Responses from another revision or a previous search are ignored.
+const Directory = (() => {
+  let key = '',
+    offset = 0,
+    items,
+    more,
+    waiting = false,
+    error = false,
+    timer,
+    generation = 0
+  function page(kind, rows, renderRows, { q = '', status = '', count = rows.length } = {}) {
+    const next = JSON.stringify([live.revision, kind, q, status])
+    if (next !== key) {
+      key = next
+      offset = 0
+      items = null
+      waiting = error = false
+      clearTimeout(timer)
+      generation++
+    }
+    if (count <= 20 && !q && !status) return renderRows(rows)
+    if (!items && !waiting && !error) {
+      waiting = true
+      const current = ++generation
+      timer = setTimeout(
+        async () => {
+          try {
+            const params = new URLSearchParams({ role: live.role, kind, offset, q, status })
+            const res = await fetch('/api/directory?' + params, {
+              headers: { 'X-EVGO-Account': String(live.me.id) },
+              signal: AbortSignal.timeout(12000),
+            })
+            if (res.status === 401) return live.account()
+            if (!res.ok) throw Error('Directory unavailable')
+            const data = await res.json()
+            if (generation !== current) return
+            if (data.revision !== live.revision) {
+              await live.refresh()
+              throw Error('List changed')
+            }
+            const byId = new Map(rows.map((r) => [r.id, r]))
+            items = kind === 'activity' ? data.items : data.items.map((id) => byId.get(id)).filter(Boolean)
+            more = data.more
+          } catch {
+            if (current === generation) error = true
+          } finally {
+            if (current === generation) {
+              waiting = false
+              const root = document.getElementById('pagedRows')
+              if (root && root.dataset.kind === kind) root.innerHTML = content()
+            }
+          }
+        },
+        q ? 240 : 0,
+      )
+    }
+    function content() {
+      if (error) return btn('dirRetry', t('Retry', 'ပြန်စမ်းရန်'), 'btn secondary')
+      if (!items && (q || status || offset)) return '<div class="center pad" role="status">…</div>'
+      const list = items || rows.slice(0, 20)
+      const after = items ? more : count > 20
+      return (
+        renderRows(list) +
+        (offset || after
+          ? '<div class="row center pad">' +
+            (offset ? btn('dirPrev', t('Previous', 'ရှေ့စာမျက်နှာ'), 'btn secondary') : '') +
+            '<small>' +
+            (offset + 1) +
+            '–' +
+            (offset + list.length) +
+            '</small>' +
+            (after ? btn('dirNext', t('Next', 'နောက်စာမျက်နှာ'), 'btn secondary') : '') +
+            '</div>'
+          : '')
+      )
+    }
+    return '<div id="pagedRows" data-kind="' + kind + '">' + content() + '</div>'
+  }
+  function change(a) {
+    clearTimeout(timer)
+    generation++
+    items = null
+    waiting = error = false
+    offset = Math.max(0, offset + (a === 'dirNext' ? 20 : a === 'dirPrev' ? -20 : 0))
+    render()
+  }
+  return { page, change }
+})()

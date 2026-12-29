@@ -221,7 +221,18 @@ const drv = (id) => find(S.drivers, id),
 const actor = () => find(S.staff, S.actor),
   role = () => find(S.roles, actor().role)
 const can = (k) => role().access.includes(k)
-const db = (d) => S.bookings.filter((b) => b.trip === d.id)
+let bookingSource, tripBookings
+function db(d) {
+  if (bookingSource !== S.bookings) {
+    bookingSource = S.bookings
+    tripBookings = new Map()
+    for (const b of bookingSource) {
+      if (!tripBookings.has(b.trip)) tripBookings.set(b.trip, [])
+      tripBookings.get(b.trip).push(b)
+    }
+  }
+  return tripBookings.get(d.id) || []
+}
 const manifest = (d) => db(d).flatMap((b) => living(b))
 const occupied = (d, except) =>
   db(d)
@@ -585,17 +596,19 @@ function filtered(list, fn) {
   )
 }
 function directoryPage(description, actions, list, show, opts = [], addon = '') {
-  const count = `<span class="num">${list.length}</span>`
+  const paged=['bookings','trips','activity'].includes(view)
+  const size=view==='activity'?S.activityCount??list.length:list.length
+  const count = paged&&(query||filter)?'':`<span class="num">${size}</span>`
   return (
     listHeader(
       title(view) + ' ' + count,
       description,
       `<div class="directoryTools">${directoryFilters(opts, addon)}${actions}</div>`,
-    ) + `<section class="card panel directory">${directoryRows(list, show)}</section>`
+    ) + `<section class="card panel directory">${paged?Directory.page(view,list,show,{q:query.trim(),status:filter,count:size}):directoryRows(list, show)}</section>`
   )
 }
 function directoryFilters(opts, addon) {
-  return `<div class="filters">${addon}${opts.length ? select('filter', '', [['', t('All statuses', 'အားလုံး')], ...opts.map((v) => [v, t(v, statusMap[v] || v)])], filter) : ''}<input type="search" id="query" aria-label="Filter" placeholder="${t('Filter…', 'ရှာရန်')}" value="${esc(query)}"></div>`
+  return `<div class="filters">${addon}${opts.length ? select('filter', '', [['', t('All statuses', 'အားလုံး')], ...opts.map((v) => [v, t(v, statusMap[v] || v)])], filter) : ''}<input type="search" id="query" maxlength="96" aria-label="Filter" placeholder="${t('Filter…', 'ရှာရန်')}" value="${esc(query)}"></div>`
 }
 function directoryRows(list, show) {
   return (
@@ -663,10 +676,7 @@ function cars() {
 }
 function trips() {
   if (Operations.show()) return Operations.board()
-  const list = filtered(
-    [...S.trips].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
-    (d) => [d.id, d.from, d.to, drv(d.driver).name, car(d.car).plate, d.date],
-  )
+  const list=[...S.trips].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
   return directoryPage(
     t('Publish trips and review driver submissions', 'ခရီးစဉ်တင်ရန်နှင့် စစ်ဆေးရန်'),
     actrow(Operations.toggle(), newTrip(), newBooking()),
@@ -701,13 +711,7 @@ function bookings() {
   return directoryPage(
     t('App and phone reservations', 'ဖုန်းနှင့် အက်ပ်မှ လက်မှတ်များ'),
     actrow(secondary('opsLookup', t('Phone history', 'ဖုန်းဖြင့်ရှာရန်')), newBooking()),
-    filtered([...S.bookings].reverse(), (b) => [
-      b.id,
-      b.owner,
-      b.phone,
-      b.trip,
-      b.riders.map((r) => [r.name, r.phone]),
-    ]),
+    [...S.bookings].reverse(),
     bookingTable,
     ['Pending', 'Confirmed', 'Cancelled'],
   )
@@ -1158,7 +1162,7 @@ function activity() {
   return directoryPage(
     t('Account activity and financial changes', 'အကောင့်နှင့် ငွေစာရင်းမှတ်တမ်း'),
     '',
-    filtered(S.logs, (l) => [l.user, l.text, l.actorId || '', l.action || '']),
+    S.logs,
     (list) =>
       table(
         t(['Date & time', 'Staff', 'Action'], ['နေ့နှင့်အချိန်', 'ဝန်ထမ်း', 'လုပ်ဆောင်ချက်']),
@@ -1980,6 +1984,12 @@ async function showOperations() {
     popup(
       t('System health', 'စနစ်အခြေအနေ'),
       card(
+        metric('Health / 5 min errors','အခြေအနေ / ၅ မိနစ်အတွင်း အမှား', (m.ok?'OK':'Check')+' · '+m.recentErrors)+
+        metric('DB used / budget','ဒေတာ အသုံးပြုမှု',m.dbMB+' / '+m.limitMB+' MB')+
+        metric('Private files','ဖိုင်များ',m.files+' · '+m.filesMB+' MB')+
+        metric('Full / incremental DB reads','အပြည့် / ပြောင်းလဲမှု',m.reads.snapshots+' / '+m.reads.incremental)+
+        metric('Patches / unchanged','ပြင်ဆင် / မပြောင်း',m.sync.patches+' / '+m.sync.unchanged)+
+        metric('Update bytes avoided','ပို့ရန်လျော့သည့်ပမာဏ',(m.sync.saved/1048576).toFixed(1)+' MB')+
         metric('Database', 'ဒေတာဘေ့စ်', m.dbMs + ' ms · ' + m.dbMB + ' MB') +
           metric(
             'DB pool limit / queued requests',
@@ -2149,6 +2159,7 @@ const access = {
 }
 // Mutating controls check the staff permissions before applying changes.
 function act(a, b) {
+  if(['dirPrev','dirNext','dirRetry'].includes(a))return Directory.change(a)
   const n = +b
   const restrictions = {
     driver: 'drivers',

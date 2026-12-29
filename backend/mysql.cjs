@@ -121,7 +121,7 @@ async function remove(c, table, column, ids) {
     )
   }
 }
-async function save(c, prev, state) {
+async function save(c, prev, state, revision) {
   if (state.slips.some((x) => x.image && x.image !== '/api/proofs/' + x.id))
     throw Object.assign(Error('Use encrypted file storage.'), { status: 422 })
   const changes = {}
@@ -164,6 +164,18 @@ async function save(c, prev, state) {
     ['booking_id', 'ordinal', 'trip_id', 'active_seat', 'link_token', 'paid', 'cash', 'details'],
     seats,
   )
+  if (prev) {
+    const touched = {}
+    for (const [key, { changed, removed }] of Object.entries(changes)) {
+      if (changed.length || removed.length) touched[key] = [...changed.map(([id]) => id), ...removed]
+    }
+    const data = JSON.stringify(touched)
+    await c.execute('INSERT INTO evgo_changes(revision,touched) VALUES(?,?)', [
+      revision,
+      data.length > 65536 ? 'null' : data,
+    ])
+    if (revision % 16 === 0) await c.execute('DELETE FROM evgo_changes WHERE revision<=?', [revision - 128])
+  }
   const oldTrips = rows(prev, 'trips')
   const clear = changes.trips.changed.filter(
     ([id, d]) => !d.gps || d.status !== 'Active' || oldTrips.get(id)?.gpsSession !== d.gpsSession,
@@ -200,6 +212,74 @@ async function open(env = process.env, imported = null) {
   if (env.EVGO_SEED === 'demo' && env.NODE_ENV !== 'test')
     throw Error('Demo fixtures require NODE_ENV=test. Use EVGO_SEED=clean.')
   const pool = poolFor(env)
+  const stats = { snapshots: 0, incremental: 0, reloaded: 0 }
+  // Replay only a contiguous revision range inside the same repeatable-read
+  // transaction as meta. Missing entries (including older binaries) force a reload.
+  async function read(c, meta) {
+    const base = cache,
+      gap = meta.revision - (base?.revision || 0)
+    if (base && gap > 0 && gap <= 128) {
+      const [records] = await c.execute(
+        'SELECT touched FROM evgo_changes WHERE revision>? AND revision<=? ORDER BY revision',
+        [base.revision, meta.revision],
+      )
+      if (records.length === gap) {
+        const ids = new Map()
+        let count = 0
+        for (const row of records) {
+          const change = JSON.parse(row.touched)
+          if (!change) {
+            count = Infinity
+            break
+          }
+          for (const [k, values] of Object.entries(change)) {
+            if (!keys.includes(k) || !Array.isArray(values) || !values.every(Number.isSafeInteger)) {
+              count = Infinity
+              break
+            }
+            if (!ids.has(k)) ids.set(k, new Set())
+            for (const id of values) ids.get(k).add(id)
+            count += values.length
+          }
+        }
+        if (count <= 512) {
+          const state = JSON.parse(meta.settings)
+          for (const k of keys) {
+            if (!ids.has(k)) {
+              state[k] = base.state[k]
+              continue
+            }
+            const list = [...ids.get(k)]
+            const map = rows(base.state, k)
+            for (const id of list) map.delete(id)
+            const [changed] = await c.query('SELECT id,details FROM evgo_' + k + ' WHERE id IN (?)', [list])
+            for (const { id, details } of changed) map.set(id, JSON.parse(details))
+            if (k === 'bookings') {
+              for (const r of changed) map.get(r.id).riders = []
+              const [seats] = await c.query(
+                'SELECT booking_id,link_token,details FROM evgo_riders WHERE booking_id IN (?) ORDER BY booking_id,ordinal',
+                [list],
+              )
+              for (const row of seats) {
+                const b = map.get(row.booking_id),
+                  r = JSON.parse(row.details)
+                b.riders.push(r)
+                if (row.link_token) (b.trackingLinks ??= {})[r.seat] = row.link_token
+              }
+            }
+            state[k] = Array.from(map.keys())
+              .sort(newestFirst(k) ? (x, y) => y - x : (x, y) => x - y)
+              .map((id) => map.get(id))
+          }
+          stats.incremental++
+          stats.reloaded += count
+          return { revision: meta.revision, state }
+        }
+      }
+    }
+    stats.snapshots++
+    return load(c, meta)
+  }
   let cache,
     pending,
     lastCleanup = 0
@@ -210,6 +290,13 @@ async function open(env = process.env, imported = null) {
   try {
     const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8')
     for (const sql of schema.split(';')) if (sql.trim()) await pool.query(sql)
+    const [indices] = await pool.query("SHOW INDEX FROM evgo_bookings WHERE Key_name='evgo_status_page'")
+    if (!indices.length)
+      try {
+        await pool.query('CREATE INDEX evgo_status_page ON evgo_bookings(status,id)')
+      } catch (e) {
+        if (e.code !== 'ER_DUP_KEYNAME') throw e
+      }
     await transaction(pool, async (c) => {
       // The primary key serializes concurrent first starts without replacing existing data.
       await c.query(
@@ -249,7 +336,7 @@ async function open(env = process.env, imported = null) {
       if (!pending)
         pending = transaction(pool, async (c) => {
           const [[meta]] = await c.query('SELECT revision,settings FROM evgo_meta WHERE id=1')
-          return remember(await load(c, meta))
+          return remember(await read(c, meta))
         }).finally(() => {
           pending = null
         })
@@ -267,7 +354,7 @@ async function open(env = process.env, imported = null) {
         // Take the same row lock used by all writers before reading seat or schedule state.
         // The wait is managed by InnoDB across Node workers. No retry loop or process mutex.
         const [[meta]] = await c.query('SELECT revision,settings FROM evgo_meta WHERE id=1 FOR UPDATE')
-        before = cache?.revision === meta.revision ? cache : await load(c, meta)
+        before = cache?.revision === meta.revision ? cache : await read(c, meta)
       }
       if (request) {
         const [[receipt]] = await c.execute(
@@ -296,7 +383,7 @@ async function open(env = process.env, imported = null) {
       )
       if (!changed.affectedRows) conflict()
       if (sync) await sync(c, state, result, before.state, before.revision + 1)
-      await save(c, before.state, state)
+      await save(c, before.state, state, before.revision + 1)
       if (request)
         await c.execute(
           'INSERT INTO evgo_command_receipts(account_id,request_id,payload_hash,result_id,created_ms) VALUES(?,?,?,?,?)',
@@ -312,9 +399,7 @@ async function open(env = process.env, imported = null) {
       throw Object.assign(Error('Tracking unavailable'), { status: 403 })
     return transaction(pool, async (c) => {
       const [[trip]] = await c.execute('SELECT details FROM evgo_trips WHERE id=? FOR UPDATE', [p.trip])
-      const [[old]] = await c.execute('SELECT fix FROM evgo_locations WHERE trip_id=? FOR UPDATE', [
-        p.trip,
-      ])
+      const [[old]] = await c.execute('SELECT fix FROM evgo_locations WHERE trip_id=? FOR UPDATE', [p.trip])
       const t = tracking.create(p.trip, old?.fix)
       const result = t.publish({ trips: trip ? [JSON.parse(trip.details)] : [] }, p, session)
       const fix = t.latest(p.trip)
@@ -356,6 +441,7 @@ async function open(env = process.env, imported = null) {
   }
   return {
     pool,
+    stats,
     transact: (fn) => transaction(pool, fn),
     revision,
     current,

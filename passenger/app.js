@@ -1058,7 +1058,7 @@ function trips() {
     t('My trips', 'ခရီးစဉ်များ'),
     'home',
     seg('tab', t(['Upcoming', 'Completed', 'Cancelled'], ['လာမည့်', 'ပြီးဆုံး', 'ပယ်ဖျက်']), tab) +
-      (arr.map(tripCard).join('') ||
+      ((tab===1?Directory.page('history',arr,x=>x.map(tripCard).join('')):arr.map(tripCard).join('')) ||
         card(
           '<p class="centertext muted">' +
             t('No trips here yet', 'ခရီးစဉ် မရှိသေးပါ') +
@@ -1304,6 +1304,7 @@ function openTrip(d) {
   go(!B.stage ? 'pending' : !B.onHold && B.stage >= 2 && B.stage < 6 ? 'track' : 'booking')
 }
 function act(a, b, el) {
+  if(['dirPrev','dirNext','dirRetry'].includes(a))return Directory.change(a)
   if (a === 'alerts') return Inbox.show()
   const n = Number(b)
   switch (a) {

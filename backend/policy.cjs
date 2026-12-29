@@ -4,7 +4,7 @@ const notifications = require('./notifications.cjs')
 const { roleOf, requireAccess, access, phone, email, name, check, revoke } = require('./auth.cjs')
 const { areas, permissionKeys } = require('./seed.cjs')
 const expenses = require('./expenses.cjs')
-const { project, command, wallet, publicCredit } = require('./domain.cjs')
+const { project, command, wallet, byTrip, publicCredit } = require('./domain.cjs')
 const { isDeepStrictEqual: equal } = require('node:util')
 const member = (s, u) => (u.kind === 'passenger' ? u : u.subject)
 function model(state, u) {
@@ -24,8 +24,10 @@ function model(state, u) {
   const result = { ...data, actor: u.subject }
   delete result.closings
   delete result.opening
-  if (can('reports')) result.accounting = require('./accounting.cjs').report(state, wallet)
-  else {
+  if (can('reports')) {
+    const indexed = byTrip(state)
+    result.accounting = require('./accounting.cjs').report(state, (s, id) => wallet(s, id, indexed))
+  } else {
     delete result.expenses
     delete result.expenseCategories
     result.logs = result.logs.filter((x) => x.action !== 'closeDay' && !expenses.actions.includes(x.action))

@@ -1,5 +1,7 @@
 # EV GO · MySQL and Hostinger shared hosting
 
+[Phase 8 · Hostinger performance, monitoring and rollback](PHASE8.md)
+
 [Phase 1A · ယာဉ်မောင်း၊ စစ်ဆေးဆဲငွေလွှဲနှင့် အရေးပေါ်ခရီးစဉ်](PHASE1A.md)
 
 [ငွေစာရင်း အဆင့်မြှင့်မည့်အခါ စစ်ရန်](FINANCE.md)

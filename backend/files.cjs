@@ -168,13 +168,16 @@ async function list(store, state, u) {
   } else {
     where.push("(category='passengerPhoto' AND owner_id=?)")
     args.push(u.id)
-    where.push(
-      "(category='payment' AND owner_id IN (SELECT id FROM evgo_slips WHERE booking_id IN (SELECT id FROM evgo_bookings WHERE JSON_UNQUOTE(JSON_EXTRACT(details,'$.accountId'))=?)))",
-    )
-    args.push(String(u.id))
+    // Resolve ownership from the same authorized snapshot, then use the file index.
+    const mine = new Set(state.bookings.filter(b => b.accountId === u.id).map(b => b.id))
+    const ids = state.slips.filter(slip => mine.has(slip.booking)).map(slip => slip.id)
+    if (ids.length) {
+      where.push("(category='payment' AND owner_id IN (?))")
+      args.push(ids)
+    }
   }
   if (!where.length) return []
-  const [rows] = await store.pool.execute(
+  const [rows] = await store.pool.query(
     'SELECT ' + summary + ' FROM evgo_files WHERE ' + where.join(' OR ') + ' ORDER BY created_ms DESC',
     args,
   )

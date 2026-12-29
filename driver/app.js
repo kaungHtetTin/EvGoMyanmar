@@ -407,7 +407,7 @@ function trips() {
     seg('tripTab', t(['Upcoming', 'Requests', 'History'], ['ထွက်ရန်', 'တင်ထားသည်', 'မှတ်တမ်း']), tripTab) +
       card(
         '<div class="rowsCompact">' +
-          (list.map((d) => tripRow(d)).join('') ||
+          ((tripTab===2?Directory.page('history',list,x=>x.map(d=>tripRow(d)).join('')):list.map((d) => tripRow(d)).join('')) ||
             '<small>' + t('No trips in this list', 'ခရီးစဉ်မရှိပါ') + '</small>') +
           '</div>',
       ) +
@@ -1384,6 +1384,7 @@ function chooseNext() {
   if (n >= 0) who = n
 }
 function act(a, b) {
+  if(['dirPrev','dirNext','dirRetry'].includes(a))return Directory.change(a)
   const n = Number(b),
     r = passenger(who)
   switch (a) {

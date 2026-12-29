@@ -89,8 +89,18 @@ const pendingActive = (s, b) =>
         : x.amount,
   )
 const bookings = (s, d) => s.bookings.filter((b) => b.trip === d.id && b.status !== 'Cancelled')
-const manifest = (s, d) =>
-  bookings(s, d)
+// Per-projection index only. A mutation must always see the current bookings.
+function byTrip(s) {
+  const groups = new Map()
+  for (const b of s.bookings) {
+    if (b.status === 'Cancelled') continue
+    if (!groups.has(b.trip)) groups.set(b.trip, [])
+    groups.get(b.trip).push(b)
+  }
+  return (d) => groups.get(d.id) || []
+}
+const manifest = (s, d, list = bookings(s, d)) =>
+  list
     .filter((b) => b.status === 'Confirmed')
     .flatMap(living)
 const taken = (s, d) =>
@@ -152,8 +162,8 @@ function requireSeat(s, d, rows, except) {
     locked.add(seat)
   }
 }
-function balance(s, d) {
-  const rows = manifest(s, d),
+function balance(s, d, list) {
+  const rows = manifest(s, d, list),
     { office, cash, otherCash } = Finance.collections(rows, d.driver),
     gross = office + cash,
     fee = Math.round((gross * d.rate) / 100)
@@ -174,8 +184,8 @@ function balance(s, d) {
 }
 const openTrips = (s, driver) =>
   s.trips.filter((t) => t.driver === driver && t.status === 'Completed' && !t.batch)
-function wallet(s, driver) {
-  const outstanding = sum(openTrips(s, driver), (t) => balance(s, t).net - (t.settledNet ?? 0))
+function wallet(s, driver, indexed = byTrip(s)) {
+  const outstanding = sum(openTrips(s, driver), (t) => balance(s, t, indexed(t)).net - (t.settledNet ?? 0))
   return Finance.wallet(
     outstanding,
     s.payouts.filter((p) => p.driver === driver),
@@ -431,6 +441,7 @@ function project(s, role, user) {
   check(role === 'driver')
   const v = get(s.drivers, user)
   check(v, 'Driver record unavailable.')
+  const indexed = byTrip(s)
   const trips = s.trips
     .filter((d) => d.driver === v.id)
     .reverse()
@@ -440,7 +451,7 @@ function project(s, role, user) {
       riders:
         !eligible(v) && ['Active', 'Scheduled'].includes(d.status)
           ? []
-          : bookings(s, d)
+          : indexed(d)
               .filter((b) => b.status === 'Confirmed')
               .flatMap((b) => {
                 const { ticketNo, receiptNo } = documentFor(b)
@@ -452,7 +463,7 @@ function project(s, role, user) {
                   hold: pending(s, b) > 0,
                 }))
               }),
-      pending: bookings(s, d).filter((b) => b.status === 'Pending').length,
+      pending: indexed(d).filter((b) => b.status === 'Pending').length,
     }))
   return {
     driver: { ...driverInfo(v), documentHold: v.documentHold, accountDisabled: v.accountDisabled },
@@ -460,7 +471,7 @@ function project(s, role, user) {
     issues: s.issues.filter((x) => x.driverId === v.id).map(senderView),
     vehicle: vehicle(s, v.car),
     trips,
-    wallet: wallet(s, v.id),
+    wallet: wallet(s, v.id, indexed),
     batches: s.batches
       .filter((b) => b.driver === v.id)
       .map(({ id, amount, paid, prior, net, recoveryAmount, recoveryTrips, advanceIds, reopened, date }) => ({
@@ -911,7 +922,10 @@ function office(s, user, a, p) {
       })
     }
     if (!living(b).length) b.status = 'Cancelled'
-    if (b.trackingLinks) for (const r of rows) delete b.trackingLinks[r.seat]
+    if (b.trackingLinks) {
+      for (const r of rows) delete b.trackingLinks[r.seat]
+      if (!Object.keys(b.trackingLinks).length) delete b.trackingLinks
+    }
   }
   function unlocked(b) {
     check(b && b.status !== 'Cancelled' && !get(s.trips, b.trip).batch, 'Record is locked.')
@@ -1783,4 +1797,4 @@ function command(s, role, user, a, p) {
   validate(s)
   return result
 }
-module.exports = { publicCredit, wallet, project, command, seed, balance, provisionLinks }
+module.exports = { byTrip, publicCredit, wallet, project, command, seed, balance, provisionLinks }

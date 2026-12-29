@@ -10,6 +10,11 @@ const fs = require('node:fs'),
 const { open } = require('./backend/mysql.cjs')
 const notifications = require('./backend/notifications.cjs')
 const operations = require('./backend/operations.cjs')
+const sync = require('./backend/sync.cjs')
+const { gzip } = require('node:zlib')
+const { timingSafeEqual } = require('node:crypto')
+const gate = process.env.EVGO_STAGE_ACCESS
+const expected = gate && Buffer.from('Basic ' + Buffer.from('stage:' + gate).toString('base64'))
 let store, auth, push, health
 const publicTracking = process.env.EVGO_PUBLIC_TRACKING === '1'
 async function bodyOf(req, max = 16500000) {
@@ -50,7 +55,17 @@ function fail(status, message) {
 }
 function json(res, value) {
   res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(value))
+  const data = JSON.stringify(value)
+  if (data.length > 1500 && res.allowCompression) {
+    res.setHeader('Vary', 'Accept-Encoding')
+    return gzip(data, { level: 3 }, (err, encoded) => {
+      if (res.destroyed) return
+      if (err) return res.end(data)
+      res.setHeader('Content-Encoding', 'gzip')
+      res.end(encoded)
+    })
+  }
+  res.end(data)
 }
 async function serve(req, res) {
   const url = new URL(req.url, 'http://localhost'),
@@ -63,9 +78,28 @@ async function serve(req, res) {
     /^\/(driver|passenger)\//.test(route) ? 'geolocation=(self)' : 'geolocation=()',
   )
   if (process.env.NODE_ENV === 'production') res.setHeader('X-Frame-Options', 'SAMEORIGIN')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'")
-  if (process.env.NODE_ENV === 'production')
-    res.setHeader('Strict-Transport-Security', 'max-age=2592000')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'",
+  )
+  if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=2592000')
+  if (expected) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+    const authHeader = Buffer.from(req.headers.authorization || '')
+    if (authHeader.length !== expected.length || !timingSafeEqual(authHeader, expected)) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="EV GO staging"' })
+      return res.end()
+    }
+  }
+  if (route === '/readyz' && req.method === 'GET') {
+    await health.ready()
+    if (!(await health.healthy())) res.statusCode = 503
+    return json(res, { ok: res.statusCode === 200 })
+  }
+  if (route === '/api/directory' && req.method === 'GET') {
+    const u = await auth.identify(req, url.searchParams.get('role'))
+    return json(res, await require('./backend/directory.cjs').page(store, u, url.searchParams))
+  }
   if (route === '/healthz' && req.method === 'GET') {
     await health.ready()
     return json(res, { ok: true })
@@ -133,29 +167,34 @@ async function serve(req, res) {
     }
     const input = await bodyOf(req, 1024)
     authService.check(input.read !== undefined || input.through !== undefined, 'Select a notification.')
-    return json(
-      res,
-      await notifications.page(store, auth, u, { read: input.read, through: input.through }),
-    )
+    return json(res, await notifications.page(store, auth, u, { read: input.read, through: input.through }))
   }
   if (route === '/api/state') {
     const u = await auth.identify(req, url.searchParams.get('role'))
-    const snapshot =
-      req.method === 'GET' ? await store.current() : await policy.apply(store, auth, u, await bodyOf(req))
+    const snapshot = req.method === 'GET' ? u.snapshot : await policy.apply(store, auth, u, await bodyOf(req))
     const { revision, state, result } = snapshot
     if (req.method === 'GET' && Number(url.searchParams.get('since')) === revision) {
       if (url.searchParams.has('inbox') && Number(url.searchParams.get('inbox')) !== u.inboxVersion)
         return json(res, { inboxOnly: true, inbox: await notifications.page(store, auth, u) })
+      sync.stats.unchanged++
       res.writeHead(204)
       return res.end()
     }
+    const modern = req.headers['x-evgo-sync'] === '1'
     const model = policy.model(state, u)
+    if (modern && u.kind === 'office') {
+      model.activityCount = model.logs.length
+      model.logs = model.logs.slice(0, 20)
+    }
     model.files = await files.list(store, state, u)
     const inbox = await notifications.page(store, auth, u)
+    res.allowCompression = /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/i.test(
+      req.headers['accept-encoding'] || '',
+    )
     return json(res, {
       revision,
       serverTime: Date.now(),
-      model,
+      ...(modern ? sync.encode(model, u, revision, req.headers['x-evgo-base']) : { model }),
       result,
       me: authService.publicUser(u),
       inbox,
@@ -215,6 +254,29 @@ async function serve(req, res) {
   if (!fs.existsSync(full)) fail(404, 'Not found.')
   res.setHeader('Content-Type', types[ext])
   if (file.includes('/assets/')) res.setHeader('Cache-Control', 'private, max-age=86400')
+  if (['.css', '.js', '.svg'].includes(ext)) {
+    const stat = await fs.promises.stat(full)
+    const tag = 'W/"' + stat.size + '-' + stat.mtimeMs + '"'
+    res.setHeader('ETag', tag)
+    res.setHeader('Cache-Control', 'private, no-cache')
+    res.setHeader('Vary', 'Accept-Encoding')
+    if (req.headers['if-none-match'] === tag) {
+      res.writeHead(304)
+      return res.end()
+    }
+    if (
+      stat.size > 1500 &&
+      /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/i.test(req.headers['accept-encoding'] || '')
+    ) {
+      const data = await fs.promises.readFile(full)
+      return gzip(data, { level: 4 }, (err, bytes) => {
+        if (res.destroyed) return
+        if (err) return res.end(data)
+        res.setHeader('Content-Encoding', 'gzip')
+        res.end(bytes)
+      })
+    }
+  }
   fs.createReadStream(full)
     .on('error', () => res.destroy())
     .pipe(res)

@@ -191,3 +191,9 @@ CREATE TABLE IF NOT EXISTS evgo_temporary_access (
 CREATE TABLE IF NOT EXISTS evgo_expenses (
   id INT UNSIGNED PRIMARY KEY, details MEDIUMTEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Bounded revision journal. No customer fields or proof data.
+CREATE TABLE IF NOT EXISTS evgo_changes (
+  revision BIGINT UNSIGNED PRIMARY KEY,
+  touched MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
