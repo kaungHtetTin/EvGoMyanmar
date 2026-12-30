@@ -103,6 +103,7 @@ const policies = [
   'Manage staff',
   'Manage expenses',
   'Delete & restore drivers',
+  'Delete & restore vehicles',
 ]
 const permissionKeys = [
   'driver',
@@ -123,6 +124,7 @@ const permissionKeys = [
   'manageStaff',
   'expense',
   'driverArchive',
+  'carArchive',
 ]
 const defLayout = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const layoutFor = (rows) =>
@@ -331,6 +333,7 @@ const statusMap = {
   Verified: 'စစ်ပြီး',
   Suspended: 'ရပ်ထားသည်',
   Archived: 'ဖျက်ထားသည်',
+  Disabled: 'ပိတ်ထားသည်',
   Banned: 'ပိတ်ထားသည်',
   'Re-upload': 'ပြန်တင်ရန်',
 }
@@ -636,8 +639,8 @@ const driverOpts = () =>
     .map((d) => [d.id, d.name + ' · ' + car(d.car).plate])
 const vehicleOpts = (d) =>
   S.cars
-    .filter((v) => v.active && !S.drivers.some((x) => x.car === v.id && x !== d))
-    .map((v) => [v.id, v.plate + ' · ' + v.model])
+    .filter((v) => v.id === d.car || (v.active && !S.drivers.some((x) => x.car === v.id)))
+    .map((v) => [v.id, v.plate + ' · ' + v.model + (v.active ? '' : t(' · Disabled', ' · ပိတ်ထားသည်'))])
 function drivers() {
   return directoryPage(
     t('Verify drivers and assign vehicles', 'ယာဉ်မောင်းအတည်ပြုပြီး ကားချိတ်ရန်'),
@@ -660,26 +663,183 @@ function drivers() {
     ['Pending', 'Approved', 'Re-upload', 'Rejected', 'Suspended', 'Banned', 'Archived'],
   )
 }
+const carArchiveAccess = () => can('cars') && can('car') && (role().id === 1 || can('carArchive'))
+const vehicleStatus = (v) => (v.archive ? 'Archived' : v.active ? 'Active' : 'Disabled')
+const assignedTo = (id) => S.drivers.find((d) => d.car === id)
 function cars() {
+  const assigned = new Map(S.drivers.filter((d) => d.car).map((d) => [d.car, d.name]))
+  const list = S.cars
+    .filter((v) => !v.archive || filter === 'Archived')
+    .reverse()
+    .map((v) => ({ ...v, status: vehicleStatus(v) }))
   return directoryPage(
     t('Seat layouts and driver assignments', 'ထိုင်ခုံပုံစံနှင့် ယာဉ်မောင်းချိတ်ဆက်မှု'),
     can('car') ? action('car:0', t('Add vehicle', 'ကားထည့်ရန်')) : '',
-    filtered(S.cars, (v) => [v.model, v.plate]),
-    (list) =>
+    filtered(list, (v) => [v.id, v.model, v.plate, v.color, assigned.get(v.id)]),
+    (rows) =>
       table(
         t(
           ['Vehicle', 'Plate', 'Color', 'Seats', 'Driver', ''],
           ['ကား', 'နံပါတ်', 'အရောင်', 'ခုံ', 'ယာဉ်မောင်း', ''],
         ),
-        list.map((v) => [
-          sub(esc(v.model), v.active ? 'Active' : 'Disabled'),
+        rows.map((v) => [
+          sub(esc(v.model), badge(v.status)),
           esc(v.plate),
           esc(v.color),
           layoutFor(v.rows).length,
-          esc(S.drivers.find((d) => d.car === v.id)?.name || '—'),
-          link('car:' + v.id, t('Layout & edit', 'ပြင်ရန်')),
+          esc(assigned.get(v.id) || '—'),
+          actrow(
+            link('vehicle:' + v.id, t('Details', 'အသေးစိတ်')),
+            can('car') && !v.archive ? link('car:' + v.id, t('Edit', 'ပြင်ရန်')) : '',
+          ),
         ]),
       ),
+    ['Active', 'Disabled', 'Archived'],
+  )
+}
+function showVehicle(v) {
+  if (!v || !can('cars')) return denied()
+  const driver = assignedTo(v.id)
+  const photo = FileUI.find('vehicle', v.id)
+  const editable = can('car') && !v.archive
+  const canAssign = editable && manageDriver() && (v.active || driver)
+  const choices = S.drivers
+    .filter((d) => d === driver || (v.active && !d.car && d.status === 'Approved' && !holdReason(d)))
+    .map((d) => [d.id, d.name + ' · ' + d.phone])
+  const seats = layoutFor(v.rows)
+  const preview = v.rows
+    .map((_, i) => {
+      const letter = String.fromCharCode(65 + i)
+      return row(
+        '<b>' + letter + '</b>',
+        '<div class="row">' +
+          (i ? '' : ic('car-front')) +
+          seats
+            .filter((seat) => seat.startsWith(letter))
+            .map((id) => tag(id))
+            .join('') +
+          '</div>',
+      )
+    })
+    .join('')
+  popup(
+    t('Vehicle details', 'ကားအသေးစိတ်') + ' · #' + v.id,
+    row(sub(esc(v.model), esc(v.plate) + ' · ' + esc(v.color)), badge(vehicleStatus(v))) +
+      (photo?.url
+        ? '<img class="vehiclePreview" alt="' + esc(v.plate) + '" src="' + esc(photo.url) + '">'
+        : '') +
+      (photo || editable ? FileUI.button(t('Vehicle photo', 'ကားဓာတ်ပုံ'), 'vehicle:' + v.id) : '') +
+      card(row('<b>' + t('Seat layout', 'ထိုင်ခုံပုံစံ') + '</b>', tag(seats.length)) + preview) +
+      (v.archive
+        ? info(
+            t('Archived', 'ဖျက်ထားသည်') +
+              ' · ' +
+              esc(v.archive.at.slice(0, 10)) +
+              ' · ' +
+              esc(v.archive.reason),
+          )
+        : line(
+            t('Driver', 'ယာဉ်မောင်း'),
+            driver
+              ? can('drivers')
+                ? link('driver:' + driver.id, esc(driver.name))
+                : esc(driver.name)
+              : t('Unassigned', 'မချိတ်ရသေးပါ'),
+          )) +
+      (canAssign && choices.length
+        ? fields(
+            select(
+              'vehicleDriver',
+              t('Assign driver', 'ယာဉ်မောင်းချိတ်ရန်'),
+              [[0, t('Unassigned', 'မချိတ်ထားပါ')], ...choices],
+              driver?.id || 0,
+            ),
+            actrow(secondary('assignCar:' + v.id, t('Save assignment', 'ချိတ်ဆက်မှုသိမ်းရန်'))),
+          )
+        : '') +
+      (editable && carArchiveAccess() && (!driver || manageDriver())
+        ? actrow(btn('deleteCar:' + v.id, t('Delete vehicle', 'ကားဖျက်ရန်'), 'link record-delete'))
+        : ''),
+    v.archive
+      ? carArchiveAccess()
+        ? btn('restoreCarConfirm:' + v.id, t('Restore vehicle', 'ကားပြန်ယူရန်'))
+        : ''
+      : editable
+        ? btn('car:' + v.id, t('Edit vehicle & layout', 'ကားနှင့် ထိုင်ခုံပြင်ရန်'))
+        : '',
+  )
+}
+function confirmVehicle(v, restore) {
+  if (!carArchiveAccess() || !v || !!v.archive !== restore) return denied()
+  const driver = assignedTo(v.id)
+  if (driver && !manageDriver()) return denied()
+  popup(
+    restore ? t('Restore vehicle?', 'ကားပြန်ယူမလား။') : t('Delete vehicle?', 'ကားဖျက်မလား။'),
+    sub(esc(v.plate), esc(v.model)) +
+      (restore
+        ? info(
+            t(
+              'Restores the previous active or disabled status without assigning a driver.',
+              'မူလ အသုံးပြုမှုအခြေအနေအတိုင်း ပြန်ယူမည်။ ယာဉ်မောင်း ပြန်ချိတ်ပေးရပါမည်။',
+            ),
+          )
+        : (driver ? line(t('Driver to unassign', 'ချိတ်ဆက်မှုဖြုတ်မည့် ယာဉ်မောင်း'), esc(driver.name)) : '') +
+          info(
+            t(
+              'The vehicle moves to Archived. Its plate, photo, seats and trip history are retained.',
+              'ဖျက်ထားသည့်စာရင်းသို့ ပြောင်းပါမည်။ ကားနံပါတ်၊ ဓာတ်ပုံ၊ ထိုင်ခုံနှင့် ခရီးစဉ်မှတ်တမ်းများ ကျန်ပါမည်။',
+            ),
+          ) +
+          area('vehicleReason', t('Reason · up to 250 characters', 'အကြောင်းရင်း · စာလုံး ၂၅၀ အထိ'))),
+    actrow(
+      secondary('vehicle:' + v.id, t('Cancel', 'မလုပ်တော့ပါ')),
+      restore
+        ? btn('restoreCar:' + v.id, t('Restore vehicle', 'ကားပြန်ယူရန်'))
+        : danger('archiveCar:' + v.id, t('Delete vehicle', 'ကားဖျက်ရန်')),
+    ),
+  )
+}
+function submitVehicle(a, id) {
+  const payload = { ref: id }
+  if (!can('cars') || !can('car')) return denied()
+  if (a === 'saveCar') {
+    const model = value('model'),
+      plate = value('plate'),
+      color = value('color')
+    if (!model || !plate || !color) return flash(t('Complete the vehicle details.', 'ကားအချက်အလက် စုံအောင်ဖြည့်ပါ။'))
+    payload.vehicle = { model, plate, color, rows: carRows, active: $('#enabled').checked }
+    if (files.carPhoto) payload.attachments = { vehicle: files.carPhoto }
+  } else if (a === 'assignCar') {
+    if (!manageDriver()) return denied()
+    payload.driver = number('vehicleDriver')
+    if (payload.driver === (assignedTo(id)?.id || 0)) return flash(managementError('No changes to save.'))
+  } else {
+    if (!carArchiveAccess()) return denied()
+    if (a === 'archiveCar') {
+      payload.reason = value('vehicleReason')
+      if (!payload.reason || payload.reason.length > 250)
+        return flash(t('Enter a reason up to 250 characters.', 'အကြောင်းရင်းကို စာလုံး ၂၅၀ အတွင်း ဖြည့်ပါ။'))
+    }
+  }
+  const revision = live.revision
+  live.send(
+    a,
+    payload,
+    (saved) => {
+      files = {}
+      dlg.close()
+      if (a === 'restoreCar' || (!id && view === 'cars')) go('cars')
+      if (a === 'restoreCar' || a === 'assignCar') showVehicle(car(saved))
+      toast(
+        a === 'archiveCar'
+          ? t('Vehicle moved to Archived', 'ကားကို ဖျက်ထားသည့်စာရင်းသို့ ရွှေ့ပြီးပါပြီ')
+          : t('Vehicle saved', 'ကားအချက်အလက် သိမ်းပြီးပါပြီ'),
+      )
+    },
+    (message) => {
+      if (live.revision !== revision || !can('cars') || !can('car')) dlg.close()
+      flash(managementError(message))
+    },
   )
 }
 function trips() {
@@ -1282,7 +1442,7 @@ function driverConfirmation(d, restore) {
     ),
   )
 }
-function driverError(message) {
+function managementError(message) {
   if (!S.my) return message
   return ({
     'Resolve pending, scheduled or active trips first.': 'စောင့်ဆိုင်းဆဲ၊ ထွက်ရန်ရှိ၊ လက်ရှိခရီးစဉ်များကို အရင်ရှင်းပါ။',
@@ -1292,6 +1452,10 @@ function driverError(message) {
     'Enable this account before approving the driver.': 'အတည်မပြုမီ အကောင့်ကို အရင်ဖွင့်ပါ။',
     'Enter a valid phone number.': 'ဖုန်းနံပါတ် မှန်ကန်စွာ ထည့်ပါ။',
     'Enter a valid name.': 'အမည် မှန်ကန်စွာ ထည့်ပါ။',
+    'This plate number is already registered. Check active and archived vehicles.': 'ကားနံပါတ် ရှိပြီးသားပါ။ လက်ရှိနှင့် ဖျက်ထားသည့်စာရင်းတွင် စစ်ပါ။',
+    'Settle completed trips before deleting this vehicle.': 'ကားမဖျက်မီ ပြီးဆုံးခရီးစဉ်များ၏ ငွေရှင်းတမ်းကို ရှင်းပါ။',
+    'Reassign open trips before removing seats from this vehicle.': 'ထိုင်ခုံမဖယ်မီ လက်ရှိခရီးစဉ်များကို ကားပြောင်းပေးပါ။',
+    'Choose an available, approved driver.': 'ကားမချိတ်ရသေးသည့် အတည်ပြုပြီးယာဉ်မောင်း ရွေးပါ။',
     'No changes to save.': 'ပြင်ထားသည့် အချက်အလက် မရှိပါ။',
   })[message] || message
 }
@@ -1332,7 +1496,7 @@ function submitDriver(a, d) {
     toast(t('Driver saved', 'ယာဉ်မောင်း အချက်အလက်သိမ်းပြီးပါပြီ'))
   }, (message) => {
     if (live.revision !== revision || !manageDriver()) dlg.close()
-    flash(driverError(message))
+    flash(managementError(message))
   })
 }
 function showDriver(d) {
@@ -1394,7 +1558,7 @@ function showDriver(d) {
           )
         : '') +
       (archiveAccess() && !archived
-        ? actrow(btn('deleteDriver:' + d.id, t('Delete driver', 'ယာဉ်မောင်းဖျက်ရန်'), 'link driver-delete'))
+        ? actrow(btn('deleteDriver:' + d.id, t('Delete driver', 'ယာဉ်မောင်းဖျက်ရန်'), 'link record-delete'))
         : ''),
     archived
       ? (archiveAccess() ? btn('restoreConfirm:' + d.id, t('Restore driver', 'ပြန်ယူရန်')) : '')
@@ -2271,6 +2435,7 @@ function search(v) {
   const list = []
   for (const [k, a, arr] of [
     ['trips', 'trip', S.trips.map((d) => [d.id, `${code('TR', d.id)} · ${d.from} → ${d.to}`])],
+    ['cars', 'vehicle', S.cars.filter((v) => !v.archive).map((v) => [v.id, v.plate + ' · ' + v.model])],
     ['drivers', 'driver', S.drivers.map((d) => [d.id, d.name + ' · ' + d.phone])],
     ['bookings', 'book', S.bookings.map((b) => [b.id, code('BK', b.id) + ' · ' + b.owner + ' · ' + b.phone])],
   ]) {
@@ -2287,7 +2452,7 @@ function search(v) {
 }
 const access = {
   driver: 'approve updateDriver newDriver addDriver editDriver saveDriver deleteDriver archiveDriver restoreConfirm restoreDriver suspend ban rejectDriver reupload',
-  car: 'car saveCar',
+  car: 'car saveCar assignCar deleteCar archiveCar restoreCarConfirm restoreCar',
   trip: 'newTrip duplicate editTrip reassign reassignYes cancelTrip cancelTripYes activate complete closeTrip',
   approve: 'rejectTrip',
   book: 'newBook editBook saveBooking accept rejectBook cancelSeat cancelYes',
@@ -2309,6 +2474,8 @@ function act(a, b) {
   const n = +b
   const restrictions = {
     driver: 'drivers',
+    vehicle: 'cars',
+    car: 'cars',
     trip: 'trips',
     book: 'bookings',
     slip: 'payments',
@@ -2405,7 +2572,13 @@ function act(a, b) {
     case 'suspend':
     case 'updateDriver':
       return submitDriver(a, dr)
+    case 'vehicle':
+      return showVehicle(car(n))
+    case 'deleteCar':
+    case 'restoreCarConfirm':
+      return confirmVehicle(car(n), a === 'restoreCarConfirm')
     case 'car':
+      if (n && (!car(n) || car(n).archive)) return denied()
       return vehicleForm(n)
     case 'less':
     case 'plus':
@@ -2417,28 +2590,11 @@ function act(a, b) {
       if (a === 'less' && carRows[n] > 1) carRows[n]--
       $('#layout').innerHTML = layoutEditor()
       return
-    case 'saveCar': {
-      if (
-        !value('plate') ||
-        !value('model') ||
-        !value('color') ||
-        S.cars.some((v) => v.id !== n && v.plate.toLowerCase() === value('plate').toLowerCase())
-      )
-        return flash(t('Complete the details and use a unique plate.', 'ကားနံပါတ်နှင့် အချက်အလက် စစ်ပါ။'))
-      if (!$('#enabled').checked && openTrips().some((v) => v.car === n))
-        return flash('Reassign open trips first.')
-      let v = {
-        id: n || idFor(S.cars),
-        plate: value('plate'),
-        model: value('model'),
-        color: value('color'),
-        active: $('#enabled').checked,
-        rows: carRows,
-      }
-      if (n) Object.assign(car(n), v)
-      else S.cars.push(v)
-      return finish('Saved ' + v.plate)
-    }
+    case 'saveCar':
+    case 'archiveCar':
+    case 'restoreCar':
+    case 'assignCar':
+      return submitVehicle(a, n)
     case 'trip':
       return showTrip(d)
     case 'newTrip':
@@ -3050,6 +3206,7 @@ function other(a, b, n) {
               'ဝန်ထမ်းစီမံရန်',
               'အသုံးစရိတ် စီမံရန်',
               'ယာဉ်မောင်း ဖျက်ရန်နှင့် ပြန်ယူရန်',
+              'ကား ဖျက်ရန်နှင့် ပြန်ယူရန်',
             ]),
           ),
         n === 1
@@ -3330,12 +3487,10 @@ function officeAction(a, b) {
     [...dlg.querySelectorAll('input[type=file]')].some((el) => el.files.length && !files[el.id])
   )
     return flash(t('Wait for the photo to load.', 'ဓာတ်ပုံတင်နေပါသည်။'))
-  if (a === 'saveCar') p.attachments = { vehicle: files.carPhoto }
   act(a, b)
   if (!officeMessage) return
   p.message = officeMessage
   const groups = {
-    cars: 'saveCar',
     methods: 'saveMethod removeMethod',
     promos: 'addPromo togglePromo',
     staff: 'saveStaff',
@@ -3352,7 +3507,7 @@ function officeAction(a, b) {
   p.changes = Object.fromEntries(fields.map((k) => [k, S[k]]))
   live.user = S.actor
   live.send(a, p, () => {
-    if (['addDriver', 'saveCar', 'send', 'saveMethod'].includes(a)) files = {}
+    if (['send', 'saveMethod'].includes(a)) files = {}
     toast(p.message)
   })
 }

@@ -24,6 +24,7 @@ const Inbox = (() => {
     'driverRe-upload': ['Office requested new documents', 'စာရွက်စာတမ်းများ ပြန်တင်ပေးပါ'],
     driverSuspended: ['Driver suspended', 'ယာဉ်မောင်းအား ယာယီရပ်ထားသည်'],
     driverBanned: ['Driver banned', 'ယာဉ်မောင်းအကောင့် ပိတ်ထားသည်'],
+    vehicleUpdated: ['Vehicle details updated', 'ကားအချက်အလက် ပြင်ဆင်ပြီးပါပြီ'],
     vehicleAssigned: ['Vehicle assigned', 'ကားချိတ်ပေးပြီးပါပြီ'],
     vehicleRemoved: ['Vehicle assignment removed', 'ကားချိတ်ဆက်မှု ဖယ်ရှားပြီးပါပြီ'],
     documentPending: ['File awaiting review', 'ဖိုင်စစ်ဆေးရန် တင်ထားသည်'],

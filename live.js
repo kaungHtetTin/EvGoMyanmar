@@ -248,6 +248,10 @@ const live = {
     document.body.classList.add('syncbusy')
     try {
       const protectedAction = [
+        'saveCar',
+        'assignCar',
+        'archiveCar',
+        'restoreCar',
         'addDriver',
         'editDriver',
         'archiveDriver',

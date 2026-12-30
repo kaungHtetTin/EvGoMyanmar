@@ -664,6 +664,9 @@ function driver(s, user, a, p) {
     return
   }
   if (a === 'submit') {
+    if (p.car != null)
+      check(p.car === car.id && Object.keys(p.prices || {}).length === layoutFor(car.rows).length,
+        'Vehicle or seat layout changed. Start a new trip.')
     check(
       Business.route(business(s), p) &&
         p.from !== p.to &&
@@ -846,7 +849,6 @@ function driver(s, user, a, p) {
   )
 }
 const adminFields = {
-  saveCar: 'cars',
   saveRate: 'rate min max',
   savePolicies: 'rules refunds support emergency',
   saveMethod: 'methods',
@@ -864,6 +866,8 @@ function office(s, user, a, p) {
   const perm = Object.keys(access).find((k) => access[k].split(' ').includes(a))
   const allowed = (k) => staff?.active && role?.access.includes(k)
   check(staff?.active && (role?.id === 1 || allowed(perm) || a === 'publish'), 'Staff permission required.')
+  const vehicles = require('./vehicles.cjs')
+  if (vehicles.actions.includes(a)) return vehicles.apply(s, staff, a, p)
   const drivers = require('./drivers.cjs')
   if (drivers.actions.includes(a)) return drivers.apply(s, staff, a, p, wallet)
   const [id, seat] = String(p.ref).split('-'),
@@ -1773,7 +1777,7 @@ function command(s, role, user, a, p) {
     const plates = s.cars.map((v) => canonical(text(v.plate)))
     check(
       plates.every(Boolean) && new Set(plates).size === plates.length,
-      'This plate number is already registered.',
+      'This plate number is already registered. Check active and archived vehicles.',
     )
     for (const v of s.cars) {
       check(

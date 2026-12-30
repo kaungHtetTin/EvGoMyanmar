@@ -61,6 +61,8 @@ function changes(old, s, action, file) {
       'ban',
       'reupload',
       'updateDriver',
+      'assignCar',
+      'archiveCar',
     ].includes(action)
   ) {
     const before = byId(old.drivers)
@@ -72,6 +74,12 @@ function changes(old, s, action, file) {
       if (prev && prev.car !== d.car)
         add('driver', d.car ? 'vehicleAssigned' : 'vehicleRemoved', { driver: d.id }, d.id)
     }
+  }
+  if (action === 'saveCar') {
+    const id = s.logs[0].details.car
+    const driver = s.drivers.find((d) => d.car === id)
+    if (driver && !equal(old.cars.find((v) => v.id === id), s.cars.find((v) => v.id === id)))
+      add('driver', 'vehicleUpdated', { driver: driver.id }, driver.id)
   }
   if (['reviewFile', 'uploadFile', 'eligibility'].includes(action)) {
     const { eligible } = require('./eligibility.cjs')

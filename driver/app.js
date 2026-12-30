@@ -1231,7 +1231,7 @@ function openNotification(n) {
   const { trip, document } = n.details
   if (document || n.code === 'driverRe-upload') return FileUI.show()
   if (!S.verified) return go('verify')
-  if (n.topic === 'driver') return go(n.code === 'vehicleAssigned' ? 'vehicle' : 'profile')
+  if (n.topic === 'driver') return go(['vehicleAssigned', 'vehicleUpdated'].includes(n.code) ? 'vehicle' : 'profile')
   const ride = S.trips.find((x) => x.id === trip)
   if (!ride) return go(n.topic === 'settlement' ? 'earn' : 'trips')
   return ride.stage === 'done' ? act('statement', ride.id) : openTrip(ride)
@@ -1398,6 +1398,7 @@ function act(a, b) {
       if (!Business.active(business()).length)
         return toast(t('No routes open. Contact the office.', 'လမ်းကြောင်းမရှိပါ။ ရုံးကို ဆက်သွယ်ပါ။'))
       draft = empty()
+      draft.car = live.model.driver.car
       setRoute(draft.from, draft.to)
       draft.date = Schedule.suggest(
         S.trips,
@@ -1411,8 +1412,8 @@ function act(a, b) {
           to: D.to,
           time: D.time,
           durationMinutes: Schedule.duration(D),
-          prices: { ...D.prices },
-          closed: [...D.closed],
+          prices: Object.fromEntries(allSeats.map((id) => [id, D.prices[id] || basePrice])),
+          closed: allSeats.filter((id) => !D.prices[id] || D.closed.includes(id)),
         })
       if (a === 'duplicate')
         draft.date = Schedule.suggest(
@@ -1785,6 +1786,13 @@ function receiveDriver(m, initial, local) {
   const match = S.trips.find((d) => d.id === wanted)
   D = match || ongoing() || S.trips[0] || { id: 0, riders: [] }
   if (!D.riders[who]) who = 0
+  if (draft && ['create', 'prices', 'review'].includes(view) &&
+      (draft.car !== m.driver.car || !car.active ||
+       allSeats.length !== Object.keys(draft.prices).length || allSeats.some((id) => !(id in draft.prices)))) {
+    draft = null
+    toast(t('Vehicle or seats changed. Start a new trip.', 'ကား သို့မဟုတ် ထိုင်ခုံပြောင်းသွားပါသည်။ ခရီးစဉ်အသစ် ပြန်စပါ။'))
+    return go('home', true)
+  }
   if (initial) {
     if (match && S.verified) return match.stage === 'done' ? go('statement', true) : openTrip(match)
     return go('home', true)

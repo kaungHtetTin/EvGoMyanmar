@@ -36,6 +36,8 @@ function allowed(state, u, category, owner, write = false) {
   if (u.kind === 'office') {
     const permissions = roleOf(state, u)?.access || []
     const [screen, action] = rules[category]
+    if (write && category === 'vehicle' && state.cars.some((v) => v.id === owner && v.archive))
+      return false
     if (write && screen === 'drivers' && state.drivers.some((d) => d.id === owner && d.status === 'Archived'))
       return false
     return permissions.includes(screen) && (!write || permissions.includes(action))
@@ -153,7 +155,9 @@ function metadata(state, u, f) {
 // profiles are read on demand. Never fetch the encrypted blobs in either query.
 // Archived records retain read-only documents in their own detail panel.
 const currentOwner = `(f.category NOT IN ('licence','nrc','nrcBack','driverPhoto') OR NOT EXISTS (
-  SELECT 1 FROM evgo_drivers archived WHERE archived.id=f.owner_id AND archived.status='Archived'))`
+  SELECT 1 FROM evgo_drivers archived WHERE archived.id=f.owner_id AND archived.status='Archived'))
+  AND (f.category <> 'vehicle' OR NOT EXISTS (
+    SELECT 1 FROM evgo_cars v WHERE v.id=f.owner_id AND JSON_EXTRACT(v.details,'$.archive') IS NOT NULL))`
 async function officeSlots(store, state, u) {
   const cats = permitted(state, u)
   if (!cats.length) return { files: [], pendingFiles: 0 }

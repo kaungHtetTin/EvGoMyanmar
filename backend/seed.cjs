@@ -36,6 +36,7 @@ const permissionKeys = [
   'manageStaff',
   'expense',
   'driverArchive',
+  'carArchive',
 ]
 const layoutFor = (rows) =>
   rows.flatMap((n, i) => Array.from({ length: n }, (_, j) => String.fromCharCode(65 + i) + (j + 1)))
@@ -100,7 +101,8 @@ function seed() {
 const access = {
   driver: 'approve updateDriver newDriver addDriver editDriver suspend ban rejectDriver reupload',
   driverArchive: 'archiveDriver restoreDriver',
-  car: 'car saveCar',
+  car: 'car saveCar assignCar',
+  carArchive: 'archiveCar restoreCar',
   trip: 'newTrip duplicate editTrip reassign cancelTrip cancelTripYes activate complete closeTrip',
   approve: 'rejectTrip',
   book: 'newBook editBook saveBooking accept rejectBook cancelSeat cancelYes',

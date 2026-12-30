@@ -11,7 +11,7 @@
     "push-keys": "web-push generate-vapid-keys --json",
     "file-key": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('hex'))\"",
     "start": "node server.js",
-    "test": "node tests/tracking.cjs && node tests/finance.cjs && node tests/scheduling.cjs && node tests/accounting.cjs && node tests/phase4.cjs && node tests/phase4c.cjs && node tests/drivers.cjs",
+    "test": "node tests/tracking.cjs && node tests/finance.cjs && node tests/scheduling.cjs && node tests/accounting.cjs && node tests/phase4.cjs && node tests/phase4c.cjs && node tests/drivers.cjs && node tests/vehicles.cjs",
     "db:import": "node scripts/import-sqlite.cjs"
   },
   "dependencies": {

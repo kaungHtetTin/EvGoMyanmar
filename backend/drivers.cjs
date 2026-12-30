@@ -114,7 +114,7 @@ function apply(s, staff, action, payload, wallet) {
     check(d.status === 'Approved', 'Approve the driver before assignment.')
     const car = input.car
     check(
-      Number.isSafeInteger(car) && (car === 0 || s.cars.some((x) => x.id === car && x.active)),
+      Number.isSafeInteger(car) && (car === 0 || car === d.car || s.cars.some((x) => x.id === car && x.active)),
       'Choose an active car.',
     )
     if (car !== d.car) requireFree()

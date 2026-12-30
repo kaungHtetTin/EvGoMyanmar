@@ -118,6 +118,7 @@ function model(state, u, compact = false) {
         : []
   }
   if (!events && !can('cars')) result.cars = []
+  else if (!can('cars')) result.cars = data.cars.map(({ archive, ...car }) => car)
   if (!can('settings'))
     for (const k of ['rules', 'refunds', ...(can('support') ? [] : ['emergency'])]) result[k] = ''
   return result
@@ -146,6 +147,13 @@ function guardOffice(s, u, a, p) {
     can = (k) => role.access.includes(k)
   const policy = Object.keys(actions).find((k) => actions[k].split(' ').includes(a))
   requireAccess(a !== 'resetYes')
+  if (policy === 'carArchive' || a === 'assignCar') {
+    requireAccess(can('cars') && can('car'))
+    if (policy === 'carArchive') requireAccess(role.id === 1 || can('carArchive'))
+    if (a === 'assignCar' || (a === 'archiveCar' && s.drivers.some((d) => d.car === Number(p.ref))))
+      requireAccess(can('drivers') && can('driver'))
+    return
+  }
   if (policy === 'driverArchive') {
     requireAccess(can('drivers') && can('driver') && (role.id === 1 || can('driverArchive')))
     return
@@ -330,18 +338,6 @@ async function saveAttachments(c, s, old, u, a, p, attachments) {
       'Verify the licence and NRC in Files before approving this driver.',
     )
   }
-  if (a === 'saveCar') {
-    check(s.cars.length === old.cars.length + Number(!Number(p.ref)), 'Check the record count.')
-    for (const [i, item] of s.cars.entries()) {
-      check(!['photo', 'licenceImg', 'nrcImg', 'nrcBack'].some((k) => item[k] != null), 'Use the file uploader.')
-      const prev = old.cars[i]
-      if (!prev) check(Number.isSafeInteger(item.id) && item.id > 0, 'Invalid record.')
-      else {
-        check(item.id === prev.id, 'Record identifier cannot be changed.')
-        if (!equal(item, prev)) requireAccess(item.id === +p.ref)
-      }
-    }
-  }
   for (const [i, slip] of s.slips.entries()) {
     if (old.slips[i] && slip.status !== old.slips[i].status) {
       await files.reviewProof(c, slip)
@@ -383,6 +379,7 @@ const repeatable = new Set([
   'closeDay',
   ...expenses.actions,
   ...drivers.actions,
+  ...require('./vehicles.cjs').actions,
 ])
 function receipt(body, u, auth) {
   if (body.requestId === undefined || !repeatable.has(body.action)) return
