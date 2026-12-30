@@ -83,7 +83,7 @@ function access(state, u) {
   if (u.kind === 'office')
     return state.staff.some((x) => x.id === u.subject && x.active && state.roles.some((r) => r.id === x.role))
   if (u.kind === 'driver')
-    return state.drivers.some((x) => x.id === u.subject && !['Suspended', 'Banned'].includes(x.status))
+    return state.drivers.some((x) => x.id === u.subject && !['Suspended', 'Banned', 'Archived'].includes(x.status))
   return !blocked(state, u.phone)
 }
 function roleOf(state, u) {
@@ -254,6 +254,7 @@ async function start(store) {
       const { state, revision } = await store.current()
       requireAccess(roleOf(state, u)?.id === 1)
       const [list] = await pool.query('SELECT ' + columns + ' FROM evgo_accounts ORDER BY id DESC')
+      const archived = new Set(state.drivers.filter((x) => x.status === 'Archived').map((x) => x.id))
       const missing = (k, arr) =>
         arr
           .filter((x) => !list.some((a) => a.kind === k && a.subject === x.id))
@@ -266,8 +267,8 @@ async function start(store) {
           }))
       return {
         revision,
-        users: list.map(publicUser),
-        pending: [...missing('office', state.staff), ...missing('driver', state.drivers)],
+        users: list.filter((x) => x.kind !== 'driver' || !archived.has(x.subject)).map(publicUser),
+        pending: [...missing('office', state.staff), ...missing('driver', state.drivers.filter((d) => !archived.has(d.id)))],
       }
     }
     if (action === 'logout') {
@@ -411,7 +412,7 @@ async function start(store) {
         if (action === 'activate') {
           requireAccess(['driver', 'office'].includes(p.kind))
           const target = (p.kind === 'driver' ? s.drivers : s.staff).find((x) => x.id === p.subject)
-          check(target, 'Record unavailable.')
+          check(target && target.status !== 'Archived', 'Record unavailable.')
           const data = { ...target, email: email(p.email), phone: phone(p.phone) }
           if (p.kind === 'driver')
             check(data.phone === phone(target.phone), 'Use the registered driver phone.')
@@ -425,6 +426,8 @@ async function start(store) {
           requireAccess(
             target && target.id !== u.id && !(target.kind === 'office' && target.subject_id === 1),
           )
+          if (target.kind === 'driver')
+            check(s.drivers.some((d) => d.id === target.subject_id && d.status !== 'Archived'), 'Restore the driver first.')
           if (action === 'reset') await resetTemporary(c, p.id, encoded)
           else {
             check(typeof p.enabled === 'boolean', 'Choose status.')

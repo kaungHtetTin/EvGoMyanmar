@@ -52,6 +52,9 @@ function changes(old, s, action, file) {
     [
       'register',
       'addDriver',
+      'editDriver',
+      'archiveDriver',
+      'restoreDriver',
       'approve',
       'rejectDriver',
       'suspend',
@@ -63,6 +66,8 @@ function changes(old, s, action, file) {
     const before = byId(old.drivers)
     for (const d of s.drivers) {
       const prev = before.get(d.id)
+      if (action === 'editDriver' && !equal(prev, d) && prev.status === d.status)
+        add('driver', 'driverUpdated', { driver: d.id }, d.id)
       if (!prev || prev.status !== d.status) add('driver', 'driver' + d.status, { driver: d.id }, d.id)
       if (prev && prev.car !== d.car)
         add('driver', d.car ? 'vehicleAssigned' : 'vehicleRemoved', { driver: d.id }, d.id)
@@ -286,7 +291,9 @@ async function record(c, old, s, action, file) {
   const now = Date.now(),
     rows = [],
     wake = new Set()
+  const archived = new Set(s.drivers.filter((d) => d.status === 'Archived').map((d) => d.id))
   for (const user of users) {
+    if (user.kind === 'driver' && archived.has(user.subject)) continue
     const permissions = user.kind === 'office' ? officeAccess(s, user.subject) : []
     if (user.kind === 'driver' && ['publish', 'reassign', 'saveBooking'].includes(action)) {
       for (const e of events) {

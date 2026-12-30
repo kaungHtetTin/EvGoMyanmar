@@ -248,6 +248,16 @@ const live = {
     document.body.classList.add('syncbusy')
     try {
       const protectedAction = [
+        'addDriver',
+        'editDriver',
+        'archiveDriver',
+        'restoreDriver',
+        'updateDriver',
+        'approve',
+        'rejectDriver',
+        'reupload',
+        'ban',
+        'suspend',
         'sos',
         'ackSOS',
         'resolve',

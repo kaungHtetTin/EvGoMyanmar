@@ -187,10 +187,11 @@ function login() {
   })
 }
 function directory() {
+  const driver = Number(q.get('driver')) || 0
   document.title = 'EV GO · Accounts'
   root.innerHTML =
-    '<div class="row"><a href="/office/#staff">← ' +
-    t('Staff & roles', 'ဝန်ထမ်းနှင့် ရာထူး') +
+    '<div class="row"><a href="/office/' + (driver ? '?driver=' + driver + '#drivers' : '#staff') + '">← ' +
+    (driver ? t('Driver details', 'ယာဉ်မောင်းအချက်အလက်') : t('Staff & roles', 'ဝန်ထမ်းနှင့် ရာထူး')) +
     '</a>' +
     logout +
     '</div><h1>' +
@@ -209,8 +210,10 @@ function directory() {
       .map(([k, v]) => '<option value="' + k + '">' + v + '</option>')
       .join('') +
     '</select></div><div id="list"></div>'
+  if (driver) $('.tools').setAttribute('hidden', '')
   function draw() {
     const filter = (u) =>
+      (!driver || (u.kind === 'driver' && u.subject === driver)) &&
       (!$('#kind').value || u.kind === $('#kind').value) &&
       [u.name, u.phone, u.email].join(' ').toLowerCase().includes($('#find').value.trim().toLowerCase())
     const button = (op, i, label) =>

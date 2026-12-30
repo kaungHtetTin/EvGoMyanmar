@@ -102,6 +102,7 @@ const policies = [
   'Manage settings',
   'Manage staff',
   'Manage expenses',
+  'Delete & restore drivers',
 ]
 const permissionKeys = [
   'driver',
@@ -121,6 +122,7 @@ const permissionKeys = [
   'manageSettings',
   'manageStaff',
   'expense',
+  'driverArchive',
 ]
 const defLayout = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const layoutFor = (rows) =>
@@ -328,13 +330,16 @@ const statusMap = {
   Partial: 'တစ်စိတ်တစ်ပိုင်း',
   Verified: 'စစ်ပြီး',
   Suspended: 'ရပ်ထားသည်',
+  Archived: 'ဖျက်ထားသည်',
+  Banned: 'ပိတ်ထားသည်',
+  'Re-upload': 'ပြန်တင်ရန်',
 }
 const badge = (s) =>
   tag(
     '<i></i>' + t(s, statusMap[s] || s),
     ['Pending', 'Unsettled', 'Partial', 'Re-upload', 'Open'].includes(s)
       ? 'wait'
-      : ['Rejected', 'Cancelled', 'Banned', 'Suspended', 'Unpaid', 'Disabled', 'SOS'].includes(s)
+      : ['Rejected', 'Cancelled', 'Banned', 'Archived', 'Suspended', 'Unpaid', 'Disabled', 'SOS'].includes(s)
         ? 'red'
         : ['Scheduled', 'Completed', 'Requested'].includes(s)
           ? 'blue'
@@ -637,7 +642,10 @@ function drivers() {
   return directoryPage(
     t('Verify drivers and assign vehicles', 'ယာဉ်မောင်းအတည်ပြုပြီး ကားချိတ်ရန်'),
     can('driver') ? action('newDriver', t('Add driver', 'ယာဉ်မောင်းထည့်ရန်')) : '',
-    filtered([...S.drivers].reverse(), (d) => [d.name, d.phone, car(d.car)?.plate]),
+    filtered(
+      S.drivers.filter((d) => filter === 'Archived' || d.status !== 'Archived').reverse(),
+      (d) => [d.id, d.name, d.phone, d.licence, d.nrc, car(d.car)?.plate],
+    ),
     (list) =>
       table(
         t(['Driver', 'Vehicle', 'Commission', 'Status', ''], ['ယာဉ်မောင်း', 'ကား', 'ကော်မရှင်', 'အခြေအနေ', '']),
@@ -645,11 +653,11 @@ function drivers() {
           person(d),
           d.car ? esc(car(d.car).plate) : '—',
           (d.rate ?? S.rate) + '%',
-          holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status),
+          d.status !== 'Archived' && holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status),
           more('driver:' + d.id, d.status === 'Pending' ? t('Review', 'စစ်ရန်') : t('Details', 'အသေးစိတ်')),
         ]),
       ),
-    ['Pending', 'Approved', 'Re-upload', 'Rejected', 'Suspended', 'Banned'],
+    ['Pending', 'Approved', 'Re-upload', 'Rejected', 'Suspended', 'Banned', 'Archived'],
   )
 }
 function cars() {
@@ -1228,12 +1236,114 @@ function support() {
 const upload = (id, l) =>
   `<label>${l}<input type="file" id="${id}" accept="image/png,image/jpeg,image/webp"></label>`
 const pic = (src) => (src ? `<img class="receipt" src="${esc(src)}" alt="Preview">` : '')
+const manageDriver = () => can('drivers') && can('driver')
+const archiveAccess = () => manageDriver() && (role().id === 1 || can('driverArchive'))
+function driverForm(d) {
+  files = {}
+  const label = (key) => d?.[key] === 'Pending review' ? '' : d?.[key] || ''
+  return popup(
+    d ? t('Edit driver', 'ယာဉ်မောင်း အချက်အလက်ပြင်ရန်') : t('Add driver', 'ယာဉ်မောင်းထည့်ရန်'),
+    fields(
+      field('name', t('Name', 'အမည်'), d?.name),
+      field('phone', t('Phone', 'ဖုန်း'), d?.phone, 'type="tel"'),
+      field('lic', t('Licence', 'လိုင်စင်'), label('licence')),
+      field('nrc', t('NRC', 'မှတ်ပုံတင်'), label('nrc')),
+    ) +
+      (d
+        ? info(t(
+            'Changing the phone signs the driver out. Changing licence or NRC details requires another document review.',
+            'ဖုန်းပြောင်းပါက ယာဉ်မောင်း ပြန်ဝင်ရပါမည်။ လိုင်စင် သို့မဟုတ် မှတ်ပုံတင်နံပါတ် ပြောင်းပါက စာရွက်စာတမ်း ပြန်စစ်ရပါမည်။',
+          ))
+        : upload('licenceImg', t('Licence image', 'လိုင်စင်ဓာတ်ပုံ')) +
+          upload('nrcImg', t('NRC image', 'မှတ်ပုံတင်ဓာတ်ပုံ')) +
+          upload('nrcBack', t('NRC · Back', 'မှတ်ပုံတင် အနောက်')) +
+          upload('photo', t('Profile photo', 'ဓာတ်ပုံ')) +
+          info(t('Verify the licence and NRC before approval.', 'အတည်မပြုမီ လိုင်စင်နှင့် မှတ်ပုံတင်စစ်ပေးပါ။'))),
+    actrow(
+      secondary(d ? 'driver:' + d.id : 'close', t('Cancel', 'မလုပ်တော့ပါ')),
+      d ? btn('saveDriver:' + d.id, t('Save changes', 'ပြင်ဆင်ချက်သိမ်းရန်'))
+        : btn('addDriver', t('Create driver', 'သိမ်းရန်')),
+    ),
+  )
+}
+function driverConfirmation(d, restore) {
+  return popup(
+    restore ? t('Restore driver?', 'ယာဉ်မောင်းကို ပြန်ယူမလား။') : t('Delete driver?', 'ယာဉ်မောင်းကို ဖျက်မလား။'),
+    person(d) + (restore
+      ? info(t('Restores the profile without a vehicle. Review the status before assigning trips.',
+          'ကားချိတ်ဆက်မှုမပါဘဲ ပြန်ယူပါမည်။ ခရီးစဉ်မပေးမီ အခြေအနေကို ပြန်စစ်ပါ။'))
+      : info(t('This signs the driver out, blocks login and releases the vehicle. History is kept. Restore from the Archived filter.',
+          'အကောင့်ဝင်ခွင့်ပိတ်ပြီး ကားချိတ်ဆက်မှု ဖြုတ်ပါမည်။ မှတ်တမ်းများ ကျန်ရှိပြီး ဖျက်ထားသည့်စာရင်းမှ ပြန်ယူနိုင်ပါသည်။')) +
+        area('archiveReason', t('Reason · up to 250 characters', 'အကြောင်းရင်း · စာလုံး ၂၅၀ အထိ'))),
+    actrow(
+      secondary('driver:' + d.id, t('Cancel', 'မလုပ်တော့ပါ')),
+      restore ? btn('restoreDriver:' + d.id, t('Restore driver', 'ပြန်ယူရန်'))
+        : danger('archiveDriver:' + d.id, t('Delete driver', 'ဖျက်ရန်')),
+    ),
+  )
+}
+function driverError(message) {
+  if (!S.my) return message
+  return ({
+    'Resolve pending, scheduled or active trips first.': 'စောင့်ဆိုင်းဆဲ၊ ထွက်ရန်ရှိ၊ လက်ရှိခရီးစဉ်များကို အရင်ရှင်းပါ။',
+    'Settle trips, outstanding cash and payouts first.': 'ခရီးစဉ်ငွေရှင်းတမ်း၊ လက်ကျန်ငွေနှင့် ငွေထုတ်မှုများကို အရင်ရှင်းပါ။',
+    'Phone already registered. Check active and archived drivers.': 'ဖုန်းနံပါတ် ရှိပြီးသားပါ။ လက်ရှိနှင့် ဖျက်ထားသည့်စာရင်းတွင် စစ်ပါ။',
+    'Verify the licence and NRC in Files before approving this driver.': 'ဖိုင်များထဲမှ လိုင်စင်နှင့် မှတ်ပုံတင်ကို ဦးစွာစစ်ပေးပါ။',
+    'Enable this account before approving the driver.': 'အတည်မပြုမီ အကောင့်ကို အရင်ဖွင့်ပါ။',
+    'Enter a valid phone number.': 'ဖုန်းနံပါတ် မှန်ကန်စွာ ထည့်ပါ။',
+    'Enter a valid name.': 'အမည် မှန်ကန်စွာ ထည့်ပါ။',
+    'No changes to save.': 'ပြင်ထားသည့် အချက်အလက် မရှိပါ။',
+  })[message] || message
+}
+function submitDriver(a, d) {
+  const payload = { ref: d?.id }
+  if (a === 'addDriver' || a === 'saveDriver') {
+    const profile = { name: value('name'), phone: value('phone'), licence: value('lic'), nrc: value('nrc') }
+    if (d) {
+      for (const key of ['licence', 'nrc'])
+        if (!profile[key] && d[key] === 'Pending review') profile[key] = d[key]
+    }
+    if (!Object.values(profile).every(Boolean)) return flash(t('Complete driver details.', 'အချက်အလက်စုံအောင် ဖြည့်ပါ။'))
+    payload.profile = profile
+    if (!d) payload.attachments = {
+      licence: files.licenceImg, nrc: files.nrcImg, nrcBack: files.nrcBack, driverPhoto: files.photo,
+    }
+  }
+  if (a === 'updateDriver') {
+    payload.car = number('assign')
+    payload.rate = value('custom') ? number('custom') : null
+    if (payload.rate != null && (!Number.isFinite(payload.rate) || payload.rate < 0 || payload.rate > 100))
+      return flash('0 – 100%')
+  }
+  if (a === 'archiveDriver') {
+    payload.reason = value('archiveReason')
+    if (!payload.reason || payload.reason.length > 250)
+      return flash(t('Enter a reason up to 250 characters.', 'အကြောင်းရင်းကို စာလုံး ၂၅၀ အတွင်း ဖြည့်ပါ။'))
+  }
+  const revision = live.revision
+  live.send(a === 'saveDriver' ? 'editDriver' : a, payload, (id) => {
+    files = {}
+    if (a === 'archiveDriver') {
+      dlg.close()
+      return toast(t('Driver moved to Archived', 'ယာဉ်မောင်းစာရင်းမှ ဖယ်ထားပါပြီ'))
+    }
+    if (a === 'restoreDriver' || a === 'addDriver') go('drivers')
+    showDriver(drv(id))
+    toast(t('Driver saved', 'ယာဉ်မောင်း အချက်အလက်သိမ်းပြီးပါပြီ'))
+  }, (message) => {
+    if (live.revision !== revision || !manageDriver()) dlg.close()
+    flash(driverError(message))
+  })
+}
 function showDriver(d) {
+  if (!d || !can('drivers')) return denied()
+  const archived = d.status === 'Archived'
+  const editable = manageDriver() && !archived
   const approved = d.status === 'Approved',
     pending = ['Pending', 'Re-upload', 'Rejected'].includes(d.status)
   popup(
-    t('Driver details', 'ယာဉ်မောင်းအချက်အလက်'),
-    row(person(d), holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status)) +
+    t('Driver details', 'ယာဉ်မောင်းအချက်အလက်') + ' · #' + d.id,
+    row(person(d), !archived && holdReason(d) ? tag(holdReason(d), 'wait') : badge(d.status)) +
       card(
         line(
           t('Driving licence', 'လိုင်စင်'),
@@ -1246,9 +1356,17 @@ function showDriver(d) {
             d.nrc === 'Pending review' ? badge(FileUI.find('nrc', d.id)?.status || 'Missing') : esc(d.nrc),
           ) +
           FileUI.button(t('Review documents & photo', 'စာရွက်စာတမ်းနှင့် ဓာတ်ပုံစစ်ရန်'), 'driver:' + d.id) +
-          line(t('Vehicle', 'ကား'), esc(car(d.car)?.plate || '—')),
+          line(t('Vehicle', 'ကား'), esc(car(d.car)?.plate || '—')) +
+          line(t('Commission', 'ကော်မရှင်'), (d.rate ?? S.rate) + '%') +
+          line(t('Rating', 'အဆင့်'), esc(d.rating || '—')),
       ) +
-      (approved
+      (archived
+        ? info(t('Archived', 'ဖျက်ထားသည်') + ' · ' + esc(d.archive.at.slice(0, 10)) + ' · ' + esc(d.archive.reason))
+        : actrow(
+            editable ? secondary('editDriver:' + d.id, t('Edit profile', 'အချက်အလက်ပြင်ရန်')) : '',
+            role().id === 1 ? link('driverLogin:' + d.id, t('Manage login', 'အကောင့်စီမံရန်')) : '',
+          )) +
+      (approved && editable
         ? select('assign', t('Assign vehicle', 'ကားချိတ်ရန်'), [[0, '—'], ...vehicleOpts(d)], d.car) +
           num(
             'custom',
@@ -1257,10 +1375,10 @@ function showDriver(d) {
           ) +
           actrow(
             secondary('updateDriver:' + d.id, t('Save assignment', 'ကားချိတ်သိမ်းရန်')),
-            link('car:0', t('Add vehicle', 'ကားအသစ်')),
+            can('car') && can('cars') ? link('car:0', t('Add vehicle', 'ကားအသစ်')) : '',
           )
         : '') +
-      (approved && d.car
+      (approved && d.car && can('trip') && can('trips')
         ? info(
             t(
               'Vehicle assigned. Create a trip here or open the Driver app to submit a request.',
@@ -1268,20 +1386,25 @@ function showDriver(d) {
             ),
           )
         : '') +
-      (!pending
+      (!pending && editable
         ? actrow(
             ...(approved
               ? [link('suspend:' + d.id, t('Suspend', 'ရပ်ထားရန်')), link('ban:' + d.id, t('Ban', 'ပိတ်ရန်'))]
               : [link('approve:' + d.id, t('Restore', 'ပြန်ဖွင့်ရန်'))]),
           )
+        : '') +
+      (archiveAccess() && !archived
+        ? actrow(btn('deleteDriver:' + d.id, t('Delete driver', 'ယာဉ်မောင်းဖျက်ရန်'), 'link driver-delete'))
         : ''),
-    pending
+    archived
+      ? (archiveAccess() ? btn('restoreConfirm:' + d.id, t('Restore driver', 'ပြန်ယူရန်')) : '')
+      : pending && editable
       ? actrow(
           danger('rejectDriver:' + d.id, t('Reject', 'ငြင်းရန်')),
           secondary('reupload:' + d.id, t('Re-upload', 'ပြန်တင်ရန်')),
           btn('approve:' + d.id, t('Approve driver', 'အတည်ပြုရန်')),
         )
-      : approved && d.car
+      : approved && d.car && can('trip') && can('trips')
         ? actrow(telephone(d.phone), btn('newTrip:' + d.id, t('Create trip', 'ခရီးစဉ်တင်ရန်')))
         : '',
   )
@@ -2140,7 +2263,7 @@ function search(v) {
   $('#results').innerHTML = list.join('') || empty()
 }
 const access = {
-  driver: 'approve updateDriver newDriver addDriver suspend ban rejectDriver reupload',
+  driver: 'approve updateDriver newDriver addDriver editDriver saveDriver deleteDriver archiveDriver restoreConfirm restoreDriver suspend ban rejectDriver reupload',
   car: 'car saveCar',
   trip: 'newTrip duplicate editTrip reassign reassignYes cancelTrip cancelTripYes activate complete closeTrip',
   approve: 'rejectTrip',
@@ -2235,78 +2358,30 @@ function act(a, b) {
       return go('map')
     case 'driver':
       return showDriver(dr)
+    case 'driverLogin':
+      if (role().id !== 1 || !dr || dr.status === 'Archived') return denied()
+      return location.assign('/auth/?role=office&mode=users&driver=' + dr.id)
     case 'newDriver':
-      return popup(
-        t('Add driver', 'ယာဉ်မောင်းထည့်ရန်'),
-        fields(
-          field('name', t('Name', 'အမည်')),
-          field('phone', t('Phone', 'ဖုန်း')),
-          field('lic', t('Licence', 'လိုင်စင်')),
-          field('nrc', t('NRC', 'မှတ်ပုံတင်')),
-        ) +
-          upload('licenceImg', t('Licence image', 'လိုင်စင်ဓာတ်ပုံ')) +
-          upload('nrcImg', t('NRC image', 'မှတ်ပုံတင်ဓာတ်ပုံ')) +
-          upload('nrcBack', t('NRC · Back', 'မှတ်ပုံတင် အနောက်')) +
-          upload('photo', t('Profile photo', 'ဓာတ်ပုံ')) +
-          info(t('Verify the licence and NRC before approval.', 'အတည်မပြုမီ လိုင်စင်နှင့် မှတ်ပုံတင်စစ်ပေးပါ။')),
-        btn('addDriver', t('Create driver', 'သိမ်းရန်')),
-      )
-    case 'addDriver': {
-      if (!value('name') || !value('phone') || !value('lic') || !value('nrc'))
-        return flash(t('Complete the driver details', 'ပြည့်စုံစွာ ဖြည့်ပါ'))
-      const v = {
-        id: idFor(S.drivers),
-        name: value('name'),
-        phone: value('phone'),
-        licence: value('lic'),
-        nrc: value('nrc'),
-        car: 0,
-        status: 'Pending',
-        documentsRequired: true,
-      }
-      S.drivers.push(v)
-      record('Created ' + v.name)
-      render()
-      return showDriver(v)
-    }
+      return driverForm()
+    case 'editDriver':
+      return driverForm(dr)
+    case 'deleteDriver':
+    case 'restoreConfirm':
+      if (!archiveAccess()) return denied()
+      return driverConfirmation(dr, a === 'restoreConfirm')
+    case 'archiveDriver':
+    case 'restoreDriver':
+      if (!archiveAccess()) return denied()
+      return submitDriver(a, dr)
+    case 'addDriver':
+    case 'saveDriver':
     case 'approve':
     case 'reupload':
     case 'rejectDriver':
     case 'ban':
     case 'suspend':
-      if (a === 'approve') {
-        const idFiles = ['licence', 'nrc', 'nrcBack'].map((k) => FileUI.find(k, n))
-        if (
-          idFiles.some((f) => f && f.status !== 'Verified') ||
-          (dr.documentsRequired && (!idFiles[0] || !idFiles[1]))
-        )
-          return flash(t('Verify the licence and NRC in Files first.', 'ဖိုင်များထဲမှ လိုင်စင်နှင့် မှတ်ပုံတင်ကို ဦးစွာစစ်ပေးပါ။'))
-      }
-      if (a !== 'approve' && openTrips().some((x) => x.driver === n))
-        return flash(t('Reassign open trips first.', 'ခရီးစဉ် အရင်ပြောင်းပါ'))
-      dr.status = {
-        approve: 'Approved',
-        reupload: 'Re-upload',
-        rejectDriver: 'Rejected',
-        ban: 'Banned',
-        suspend: 'Suspended',
-      }[a]
-      record(dr.name + ' · ' + dr.status)
-      render()
-      return showDriver(dr)
     case 'updateDriver':
-      if (
-        value('custom') &&
-        (!Number.isFinite(number('custom')) || number('custom') < 0 || number('custom') > 100)
-      )
-        return flash('0 – 100%')
-      if (dr.car !== number('assign') && openTrips().some((x) => x.driver === n))
-        return flash(t('Reassign open trips first.', 'ခရီးစဉ် အရင်ပြောင်းပါ'))
-      dr.car = number('assign')
-      dr.rate = value('custom') ? number('custom') : null
-      record(dr.name + ' · Assignment updated')
-      render()
-      return showDriver(dr)
+      return submitDriver(a, dr)
     case 'car':
       return vehicleForm(n)
     case 'less':
@@ -2951,6 +3026,7 @@ function other(a, b, n) {
               'ဆက်တင်ပြင်ရန်',
               'ဝန်ထမ်းစီမံရန်',
               'အသုံးစရိတ် စီမံရန်',
+              'ယာဉ်မောင်း ဖျက်ရန်နှင့် ပြန်ယူရန်',
             ]),
           ),
         n === 1
@@ -3231,19 +3307,11 @@ function officeAction(a, b) {
     [...dlg.querySelectorAll('input[type=file]')].some((el) => el.files.length && !files[el.id])
   )
     return flash(t('Wait for the photo to load.', 'ဓာတ်ပုံတင်နေပါသည်။'))
-  if (a === 'addDriver')
-    p.attachments = {
-      licence: files.licenceImg,
-      nrc: files.nrcImg,
-      nrcBack: files.nrcBack,
-      driverPhoto: files.photo,
-    }
   if (a === 'saveCar') p.attachments = { vehicle: files.carPhoto }
   act(a, b)
   if (!officeMessage) return
   p.message = officeMessage
   const groups = {
-    drivers: 'addDriver approve updateDriver suspend ban rejectDriver reupload',
     cars: 'saveCar',
     methods: 'saveMethod removeMethod',
     promos: 'addPromo togglePromo',
@@ -3262,7 +3330,6 @@ function officeAction(a, b) {
   live.user = S.actor
   live.send(a, p, () => {
     if (['addDriver', 'saveCar', 'send', 'saveMethod'].includes(a)) files = {}
-    if (a === 'addDriver') showDriver(S.drivers.at(-1))
     toast(p.message)
   })
 }
@@ -3277,10 +3344,16 @@ function receiveOffice(model, initial, local) {
   chosen = chosen.filter((id) => trip(id)?.status === 'Completed' && !trip(id).batch)
   render()
   if (initial) {
+    const driver = drv(+params.get('driver'))
     const b = book(+params.get('booking')),
       d = trip(+params.get('trip')),
       sl = find(S.slips, +params.get('slip'))
-    if (sl && can('payments')) slip(sl)
+    if (driver && can('drivers')) {
+      const url = new URL(location.href)
+      url.searchParams.delete('driver')
+      history.replaceState(null, '', url)
+      showDriver(driver)
+    } else if (sl && can('payments')) slip(sl)
     else if (b && can('bookings')) showBook(b)
     else if (d && params.has('settle') && d.status === 'Completed' && can('settlements'))
       act('settlement', String(d.id))

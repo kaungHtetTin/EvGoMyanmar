@@ -350,3 +350,5 @@ dialog::backdrop {
     flex-wrap: wrap;
   }
 }
+
+.tools[hidden] { display: none; }

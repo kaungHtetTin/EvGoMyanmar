@@ -841,13 +841,6 @@ function driver(s, user, a, p) {
   )
 }
 const adminFields = {
-  addDriver: 'drivers',
-  approve: 'drivers',
-  updateDriver: 'drivers',
-  suspend: 'drivers',
-  ban: 'drivers',
-  rejectDriver: 'drivers',
-  reupload: 'drivers',
   saveCar: 'cars',
   saveRate: 'rate min max',
   savePolicies: 'rules refunds support emergency',
@@ -866,6 +859,8 @@ function office(s, user, a, p) {
   const perm = Object.keys(access).find((k) => access[k].split(' ').includes(a))
   const allowed = (k) => staff?.active && role?.access.includes(k)
   check(staff?.active && (role?.id === 1 || allowed(perm) || a === 'publish'), 'Staff permission required.')
+  const drivers = require('./drivers.cjs')
+  if (drivers.actions.includes(a)) return drivers.apply(s, staff, a, p, wallet)
   const [id, seat] = String(p.ref).split('-'),
     b = get(s.bookings, id),
     d = get(s.trips, id),

@@ -36,6 +36,8 @@ function allowed(state, u, category, owner, write = false) {
   if (u.kind === 'office') {
     const permissions = roleOf(state, u)?.access || []
     const [screen, action] = rules[category]
+    if (write && screen === 'drivers' && state.drivers.some((d) => d.id === owner && d.status === 'Archived'))
+      return false
     return permissions.includes(screen) && (!write || permissions.includes(action))
   }
   if (category === 'payment') {
@@ -149,11 +151,14 @@ function metadata(state, u, f) {
 }
 // Identity slots are required for approval; the general queue and passenger
 // profiles are read on demand. Never fetch the encrypted blobs in either query.
+// Archived records retain read-only documents in their own detail panel.
+const currentOwner = `(f.category NOT IN ('licence','nrc','nrcBack','driverPhoto') OR NOT EXISTS (
+  SELECT 1 FROM evgo_drivers archived WHERE archived.id=f.owner_id AND archived.status='Archived'))`
 async function officeSlots(store, state, u) {
   const cats = permitted(state, u)
   if (!cats.length) return { files: [], pendingFiles: 0 }
   const [[{ pendingFiles }]] = await store.pool.query(
-    "SELECT COUNT(*) AS pendingFiles FROM evgo_files WHERE review_status='Pending' AND byte_count>0 AND category IN (?)",
+    "SELECT COUNT(*) AS pendingFiles FROM evgo_files f WHERE review_status='Pending' AND byte_count>0 AND category IN (?) AND " + currentOwner,
     [cats],
   )
   const slots = cats.filter((k) => !['passengerPhoto', 'payment', 'voucher'].includes(k))
@@ -195,7 +200,7 @@ async function page(store, u, params) {
     'Invalid file filters.',
   )
   if (Number(params.get('revision')) !== revision) fail(409, 'Refresh and try again.')
-  const where = ['f.category IN (?)', 'f.byte_count>0'],
+  const where = ['f.category IN (?)', 'f.byte_count>0', currentOwner],
     args = [cats]
   if (status) {
     where.push('f.review_status=?')

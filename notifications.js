@@ -16,6 +16,8 @@ const Inbox = (() => {
     cashReceived: ['Cash received', 'ငွေသား လက်ခံပြီးပါပြီ'],
     cashCorrected: ['Cash amount corrected', 'လက်ခံငွေပမာဏ ပြင်ဆင်ထားသည်'],
     refund: ['Refund recorded', 'ငွေပြန်အမ်းမှု မှတ်တမ်းတင်ပြီးပါပြီ'],
+    driverArchived: ['Driver archived', 'ယာဉ်မောင်းစာရင်းမှ ဖယ်ထားပါပြီ'],
+    driverUpdated: ['Driver details updated', 'ယာဉ်မောင်း အချက်အလက် ပြင်ဆင်ပြီးပါပြီ'],
     driverPending: ['Driver awaiting approval', 'ယာဉ်မောင်း အတည်ပြုရန် စောင့်နေသည်'],
     driverApproved: ['Driver approved', 'ယာဉ်မောင်း အတည်ပြုပြီးပါပြီ'],
     driverRejected: ['Driver application declined', 'ယာဉ်မောင်းလျှောက်ထားမှု ငြင်းပယ်ထားသည်'],

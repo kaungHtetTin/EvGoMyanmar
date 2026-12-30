@@ -1983,3 +1983,5 @@ dialog::backdrop {
     min-height: 42px;
   }
 }
+
+.link.driver-delete { color: var(--red, #b42318); }

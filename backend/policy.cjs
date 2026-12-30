@@ -1,3 +1,4 @@
+const drivers = require('./drivers.cjs')
 const eligibility = require('./eligibility.cjs')
 const { createHash } = require('node:crypto')
 const notifications = require('./notifications.cjs')
@@ -145,6 +146,10 @@ function guardOffice(s, u, a, p) {
     can = (k) => role.access.includes(k)
   const policy = Object.keys(actions).find((k) => actions[k].split(' ').includes(a))
   requireAccess(a !== 'resetYes')
+  if (policy === 'driverArchive') {
+    requireAccess(can('drivers') && can('driver') && (role.id === 1 || can('driverArchive')))
+    return
+  }
   if (policy === 'expense') {
     requireAccess(can('reports') && (role.id === 1 || can('expense')))
     return
@@ -312,45 +317,28 @@ async function saveAttachments(c, s, old, u, a, p, attachments) {
     await files.save(c, category, item.id, content, u.id)
   }
   if (u.kind !== 'office') return
-  if (p.changes?.drivers || p.changes?.cars) {
-    for (const group of ['drivers', 'cars']) {
-      if (!p.changes[group]) continue
-      const add = group === 'drivers' ? a === 'addDriver' : a === 'saveCar' && !Number(p.ref)
-      check(s[group].length === old[group].length + Number(add), 'Check the record count.')
-      for (const [i, item] of s[group].entries()) {
-        check(
-          !['photo', 'licenceImg', 'nrcImg', 'nrcBack'].some((k) => item[k] != null),
-          'Use the file uploader.',
-        )
-        const prev = old[group][i]
-        if (!prev) {
-          check(Number.isSafeInteger(item.id) && item.id > 0, 'Invalid record.')
-          if (group === 'drivers') {
-            item.documentsRequired = true
-            check(item.status === 'Pending', 'Review driver documents first.')
-          }
-          continue
-        }
+  if (a === 'approve') {
+    const item = s.drivers.find((d) => d.id === +p.ref)
+    check(!item.accountDisabled, 'Enable this account before approving the driver.')
+    const [docs] = await c.execute(
+      "SELECT category,review_status FROM evgo_files WHERE category IN ('licence','nrc','nrcBack') AND owner_id=?",
+      [item.id],
+    )
+    check(
+      docs.every((x) => x.review_status === 'Verified') &&
+        (!item.documentsRequired || ['licence', 'nrc'].every((cat) => docs.some((x) => x.category === cat))),
+      'Verify the licence and NRC in Files before approving this driver.',
+    )
+  }
+  if (a === 'saveCar') {
+    check(s.cars.length === old.cars.length + Number(!Number(p.ref)), 'Check the record count.')
+    for (const [i, item] of s.cars.entries()) {
+      check(!['photo', 'licenceImg', 'nrcImg', 'nrcBack'].some((k) => item[k] != null), 'Use the file uploader.')
+      const prev = old.cars[i]
+      if (!prev) check(Number.isSafeInteger(item.id) && item.id > 0, 'Invalid record.')
+      else {
         check(item.id === prev.id, 'Record identifier cannot be changed.')
-        if (equal(item, prev)) continue
-        requireAccess(item.id === +p.ref)
-        if (group === 'drivers') {
-          requireAccess(prev.documentsRequired === item.documentsRequired)
-          if (item.status === 'Approved' && prev.status !== 'Approved') {
-            requireAccess(a === 'approve')
-            check(!prev.accountDisabled, 'Enable this account before approving the driver.')
-            const [docs] = await c.execute(
-              "SELECT category,review_status FROM evgo_files WHERE category IN ('licence','nrc','nrcBack') AND owner_id=?",
-              [item.id],
-            )
-            check(
-              docs.every((x) => x.review_status === 'Verified') &&
-                (!item.documentsRequired ||
-                  ['licence', 'nrc'].every((cat) => docs.some((x) => x.category === cat))),
-              'Verify the licence and NRC in Files before approving this driver.',
-            )
-          }
-        }
+        if (!equal(item, prev)) requireAccess(item.id === +p.ref)
       }
     }
   }
@@ -394,6 +382,7 @@ const repeatable = new Set([
   'settleYes',
   'closeDay',
   ...expenses.actions,
+  ...drivers.actions,
 ])
 function receipt(body, u, auth) {
   if (body.requestId === undefined || !repeatable.has(body.action)) return
@@ -432,14 +421,6 @@ async function apply(store, auth, u, body) {
       requireAccess(access(s, u))
       if (u.kind === 'office') {
         guardOffice(s, u, a, p)
-        if (Array.isArray(p.changes?.drivers))
-          for (const item of p.changes.drivers) {
-            const current = s.drivers.find((x) => x.id === item.id)
-            for (const key of ['accountDisabled', 'documentHold']) {
-              if (current?.[key]) item[key] = true
-              else delete item[key]
-            }
-          }
         p.message = a + ' · ' + String(p.ref ?? '').slice(0, 50)
       }
       if (u.kind === 'passenger') {
@@ -466,7 +447,10 @@ async function apply(store, auth, u, body) {
     async (c, s, result, old, revision) => {
       await auth.recheck(c, u)
       await saveAttachments(c, s, old, u, a, p, attachments)
-      if (p.changes?.drivers) await eligibility.sync(c, s)
+      if (u.kind === 'office' && drivers.actions.includes(a)) {
+        await drivers.sync(c, old, s, a, result)
+        await eligibility.sync(c, s)
+      }
       if (a === 'updateDriver') {
         const before = old.drivers.find((d) => d.id === +p.ref)?.rate ?? null
         const after = s.drivers.find((d) => d.id === +p.ref)?.rate ?? null
@@ -518,7 +502,7 @@ async function apply(store, auth, u, body) {
           }
         }
       }
-      if (a === 'changeUser' || a === 'suspend' || a === 'ban' || a === 'rejectDriver') {
+      if (a === 'changeUser') {
         const [accounts] = await c.query(
           'SELECT id,kind,subject_id AS subject,enabled,phone FROM evgo_accounts',
         )
