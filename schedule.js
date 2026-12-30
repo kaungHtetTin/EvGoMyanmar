@@ -2,6 +2,10 @@
 const Schedule = (() => {
   const offset = 390 * 60000
   const defaults = 480
+  // One passenger next to the driver, up to four in each subsequent row.
+  const maxRows = 5
+  const rowLimit = (row) => (row === 0 ? 1 : 4)
+  const maxSeats = rowLimit(0) + (maxRows - 1) * rowLimit(1)
   const duration = (trip) => (trip.durationMinutes === undefined ? defaults : trip.durationMinutes)
   const local = (ms) => new Date(ms + offset).toISOString().slice(0, 16).replace('T', ' ')
   const day = (days = 0, now = Date.now()) => local(now + days * 86400000).slice(0, 10)
@@ -78,6 +82,9 @@ const Schedule = (() => {
       return []
     return Array.from({ length: count }, (_, i) => day(i * step, start(d)))
   }
-  return { series, defaults, day, suggest, duration, start, end, arrival, future, open, conflict, quote }
+  return {
+    maxRows, rowLimit, maxSeats,
+    series, defaults, day, suggest, duration, start, end, arrival, future, open, conflict, quote,
+  }
 })()
 if (typeof module !== 'undefined') module.exports = Schedule

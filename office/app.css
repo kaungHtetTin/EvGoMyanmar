@@ -1985,3 +1985,19 @@ dialog::backdrop {
 }
 
 .link.driver-delete { color: var(--red, #b42318); }
+
+#layout .between {
+  padding-inline-end: 3px;
+}
+#layout button:disabled {
+  opacity: .35;
+}
+
+@media (max-width: 390px) {
+  #layout .row {
+    gap: 4px;
+  }
+  #layout .tag {
+    padding-inline: 5px;
+  }
+}

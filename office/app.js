@@ -1427,7 +1427,24 @@ function vehicleForm(id, init = true) {
   )
 }
 function layoutEditor() {
-  return `<div class="stack"><h3>${t('Seat layout', 'ထိုင်ခုံပုံစံ')} · ${layoutFor(carRows).length}</h3>${carRows.map((n, i) => row(`<b>${String.fromCharCode(65 + i)}</b>`, `<div class="row">${!i ? ic('car-front') : ''}${Array.from({ length: n }, (_, k) => tag(String.fromCharCode(65 + i) + (k + 1))).join('')}</div>` + `<div class="row">${ib('less:' + i, 'minus', 'Remove seat')}${ib('plus:' + i, 'plus', 'Add seat')}</div>`)).join('')}${actrow(link('removeRow', t('Remove row', 'တန်းဖယ်ရန်')), link('addRow', t('Add row', 'တန်းထည့်ရန်')))}</div>`
+  const rows = carRows.map((count, i) => {
+    const label = String.fromCharCode(65 + i)
+    const seats = Array.from({ length: count }, (_, k) => tag(label + (k + 1))).join('')
+    const controls = [
+      btn('less:' + i, ic('minus'), 'iconbtn', t('Remove seat', 'ခုံလျှော့ရန်') + ' · ' + label, count <= 1),
+      btn('plus:' + i, ic('plus'), 'iconbtn', t('Add seat', 'ခုံထည့်ရန်') + ' · ' + label, count >= Schedule.rowLimit(i)),
+    ]
+    return row(
+      '<b>' + label + '</b>',
+      '<div class="row">' + (i === 0 ? ic('car-front') : '') + seats + '</div>' +
+        '<div class="row">' + controls.join('') + '</div>',
+    )
+  })
+  const actions = actrow(
+    btn('removeRow', t('Remove row', 'တန်းဖယ်ရန်'), 'link', '', carRows.length <= 1),
+    btn('addRow', t('Add row', 'တန်းထည့်ရန်'), 'link', '', carRows.length >= Schedule.maxRows),
+  )
+  return `<div class="stack"><h3>${t('Seat layout', 'ထိုင်ခုံပုံစံ')} · ${layoutFor(carRows).length}</h3>${rows.join('')}${actions}</div>`
 }
 function startTrip(driverId = 0, d = null, duplicate = false) {
   if (!driverOpts().length)
@@ -1451,6 +1468,12 @@ function startTrip(driverId = 0, d = null, duplicate = false) {
   if (duplicate) Object.assign(tripDraft, { id: 0, date: day(1), source: 'Office' })
   if (!tripDraft.id) tripDraft.batch = 0
   if (!d || duplicate || who !== d.driver || drv(who).car !== d.car) setLayout(who, !!d)
+  else {
+    // A vehicle may have gained seats since this departure was created.
+    // Keep added seats closed until Office explicitly prices them.
+    tripDraft.rows = [...car(d.car).rows]
+    for (const seat of layoutFor(tripDraft.rows)) tripDraft.prices[seat] ??= 0
+  }
   if (!d || duplicate) tripDraft.date = Schedule.suggest(S.trips, tripDraft, live.now())
   tripForm()
 }
@@ -2388,9 +2411,9 @@ function act(a, b) {
     case 'plus':
     case 'addRow':
     case 'removeRow':
-      if (a === 'addRow' && carRows.length < 5) carRows.push(2)
+      if (a === 'addRow' && carRows.length < Schedule.maxRows) carRows.push(2)
       if (a === 'removeRow' && carRows.length > 1) carRows.pop()
-      if (a === 'plus' && carRows[n] < (n === 0 ? 1 : 3)) carRows[n]++
+      if (a === 'plus' && carRows[n] < Schedule.rowLimit(n)) carRows[n]++
       if (a === 'less' && carRows[n] > 1) carRows[n]--
       $('#layout').innerHTML = layoutEditor()
       return

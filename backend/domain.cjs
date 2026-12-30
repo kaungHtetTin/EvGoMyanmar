@@ -517,7 +517,12 @@ function passenger(s, user, a, p) {
       user.phone && phone(p.phone) === phone(user.phone) && !s.blocked[p.phone],
       'Contact the office about this account.',
     )
-    check(Array.isArray(p.riders) && p.riders.length > 0 && p.riders.length <= 13 && valid(p.parcels, 20))
+    check(
+      Array.isArray(p.riders) &&
+        p.riders.length > 0 &&
+        p.riders.length <= Schedule.maxSeats &&
+        valid(p.parcels, 20),
+    )
     const rates = Business.prices(business(s), d)
     check(p.parcels <= rates.limit, 'Parcel limit changed. Review your booking.')
     if (p.parcels && p.unitFee !== undefined && p.unitFee !== rates.parcel)
@@ -1134,7 +1139,7 @@ function office(s, user, a, p) {
           Array.isArray(x.riders) &&
           x.riders.every((r) => r && typeof r === 'object') &&
           living(x).length &&
-          x.riders.length <= 13,
+          x.riders.length <= Schedule.maxSeats,
         'Choose an open future departure.',
       )
       requireSeat(s, tr, living(x), old?.id)
@@ -1774,8 +1779,8 @@ function command(s, role, user, a, p) {
       check(
         Array.isArray(v.rows) &&
           v.rows.length > 0 &&
-          v.rows.length <= 5 &&
-          v.rows.every((n, i) => valid(n, i ? 3 : 1) && n > 0),
+          v.rows.length <= Schedule.maxRows &&
+          v.rows.every((n, i) => valid(n, Schedule.rowLimit(i)) && n > 0),
         'Check vehicle seat layout.',
       )
       check(

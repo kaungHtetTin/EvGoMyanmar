@@ -105,3 +105,17 @@
     max-width: 21vw !important;
   }
 }
+
+/* Keep four seat buttons and their fares inside the cabin on small screens. */
+.cabin:has(.seatrow > .chair:nth-child(4)) {
+  max-width: 300px;
+  padding-inline: 12px;
+}
+.seatrow:has(> .chair:nth-child(4)) {
+  gap: 8px;
+}
+.seatrow:has(> .chair:nth-child(4)) .chair {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

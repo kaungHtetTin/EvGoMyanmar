@@ -33,6 +33,31 @@ try {
     assert.ok(T.conflict([{ ...window, status }], next))
   for (const status of ['Completed', 'Cancelled', 'Rejected'])
     assert.equal(T.conflict([{ ...window, status }], next), undefined)
+  // The largest car has a single front passenger plus four rows of four.
+  for (const buyer of ['office', 'passenger']) {
+    const state = seed()
+    const send = (a, p) => command(state, 'office', 1, a, p)
+    const layout = (rows) => send('saveCar', {
+      ref: 1,
+      changes: { cars: state.cars.map((v) => v.id === 1 ? { ...v, rows } : v) },
+    })
+    const seats = ['A1', ...['B', 'C', 'D', 'E'].flatMap((letter) => [1, 2, 3, 4].map((n) => letter + n))]
+    layout([1, 4, 4, 4, 4])
+    const departure = state.trips.find((d) => d.id === 902)
+    assert.deepEqual(departure.rows, [1, 2, 3])
+    const prices = Object.fromEntries(seats.map((key) => [key, 50000]))
+    send('publish', { trips: [{ ...departure, prices }] })
+    const phone = '09900000000'
+    const riders = seats.map((seat) => ({ seat, name: 'Guest', phone, pickup: 'A', drop: 'B', canceled: false, extra: 0 }))
+    const item = { id: 0, trip: 902, owner: 'Buyer', riders, phone }
+    const order = { ...item, total: 850000, parcels: 0 }
+    const buy = () => command(state, 'passenger', { id: 111, phone }, 'book', order)
+    if (buyer === 'office') send('saveBooking', { item, total: order.total })
+    else buy()
+    assert.equal(state.bookings.at(-1).riders.length, 17)
+    assert.throws(buy, /no longer available/)
+    assert.throws(() => layout([1, 3, 4, 4, 4]), /removing seats/)
+  }
   const s = seed(),
     office = (a, p) => command(s, 'office', 1, a, p)
   const passenger = { id: 111, name: 'A', phone: '09900000000' }
