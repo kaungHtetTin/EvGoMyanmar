@@ -96,7 +96,7 @@ const policies = [
   'Settle trips',
   'Reopen settlements',
   'Manage payouts',
-  'Manage users',
+  'Manage passengers',
   'Manage support',
   'Export reports',
   'Manage settings',
@@ -104,6 +104,8 @@ const policies = [
   'Manage expenses',
   'Delete & restore drivers',
   'Delete & restore vehicles',
+  'Delete & restore passengers',
+  'Manage passenger logins',
 ]
 const permissionKeys = [
   'driver',
@@ -125,6 +127,8 @@ const permissionKeys = [
   'expense',
   'driverArchive',
   'carArchive',
+  'passengerArchive',
+  'passengerLogin',
 ]
 const defLayout = ['A1', 'B1', 'B2', 'C1', 'C2', 'C3']
 const layoutFor = (rows) =>
@@ -884,30 +888,9 @@ function bookings() {
     ['Pending', 'Confirmed', 'Cancelled'],
   )
 }
-function passengers() {
-  const unique = new Map()
-  for (const b of S.bookings) for (const r of b.riders) unique.set(r.phone, r)
-  return [...unique.values()]
-}
 function people() {
-  return directoryPage(
-    t('Profiles and trip history', 'ခရီးသည်နှင့် မှတ်တမ်းများ'),
-    '',
-    filtered(passengers(), (r) => [r.name, r.phone]),
-    (list) =>
-      table(
-        t(['Passenger', 'Trips', 'Status', ''], ['ခရီးသည်', 'ခရီးစဉ်', 'အခြေအနေ', '']),
-        list.map((r) => [
-          person(r),
-          passengerHistory(r.phone).length,
-          badge(S.blocked[r.phone] || 'Active'),
-          more('passenger:' + r.phone, t('Profile', 'ကိုယ်ရေး')),
-        ]),
-      ),
-  )
+  return PassengerUI.page()
 }
-const passengerHistory = (phone) =>
-  S.bookings.filter((b) => b.riders.some((r) => r.phone === phone)).reverse()
 function locationPanel() {
   const active = openTrips().filter((d) => d.status === 'Active'),
     cur = active.find((d) => d.id === mapTrip) || active[0]
@@ -2002,14 +1985,13 @@ function saveBooking(confirmed = false) {
     r = rs[seatIndex]
   if (
     !b.owner ||
-    !/^\+?[0-9 ()-]{7,24}$/.test(b.phone) ||
+    !Contact.number(b.phone) || Contact.restriction(S.blocked, b.phone) ||
     !r.name ||
-    !/^\+?[0-9 ()-]{7,24}$/.test(r.phone) ||
-    r.phone.replace(/\D/g, '').length < 7 ||
+    !Contact.number(r.phone) ||
     !r.pickup ||
     !r.drop ||
     !valid(r.extra) ||
-    S.blocked[r.phone]
+    Contact.restriction(S.blocked, r.phone)
   )
     return flash(t('Check contact, addresses, fees and account status.', 'အချက်အလက်များ ပြန်စစ်ပါ။'))
   if (seatIndex < rs.length - 1) {
@@ -2029,10 +2011,10 @@ function saveBooking(confirmed = false) {
       !x.name ||
       !x.pickup ||
       !x.drop ||
-      x.phone.replace(/\D/g, '').length < 7 ||
+      !Contact.number(x.phone) ||
       !valid(x.extra) ||
       x.price + x.extra - x.discount < x.cash ||
-      S.blocked[x.phone]
+      Contact.restriction(S.blocked, x.phone)
     ) {
       seatIndex = i
       riderForm()
@@ -2372,11 +2354,13 @@ function render() {
   app.innerHTML =
     sidebar() +
     `<div class="work">${live.bar()}${header()}<main data-page="${view}">${pages[view]()}</main></div>`
+  if (view === 'people') PassengerUI.load()
   if (view === 'map') Geo.mount({ role: 'office', trip: mapTrip })
   save()
 }
 function go(k, f = '') {
   if (!can(k)) return denied()
+  PassengerUI.reset()
   view = k
   filter = f
   query = ''
@@ -2448,6 +2432,7 @@ function search(v) {
         .map(([id, s]) => entry(a + ':' + id, areaIcon[areas.indexOf(k)], esc(s))),
     )
   }
+  if (can('people')) list.unshift(entry('pxFind', 'users', t('Search passengers', 'ခရီးသည်ရှာရန်') + ' · ' + esc(v)))
   $('#results').innerHTML = list.join('') || empty()
 }
 const access = {
@@ -2462,7 +2447,6 @@ const access = {
   settle: 'settle settleYes',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',
-  user: 'changeUser',
   manageSupport: 'ackSOS resolve announce post',
   manageSettings: 'method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',
   manageStaff: 'staff saveStaff',
@@ -2482,7 +2466,6 @@ function act(a, b) {
     map: 'map',
     settlement: 'settlements',
     batch: 'settlements',
-    passenger: 'people',
     issue: 'support',
     ticket: 'bookings',
     receipt: 'bookings',
@@ -2766,26 +2749,6 @@ function act(a, b) {
           line(t('Drop-off', 'ဆင်းရန်'), esc(r.drop)),
         secondary('book:' + ref, t('Back', 'နောက်သို့')),
       )
-    case 'passenger': {
-      const v = passengers().find((x) => x.phone === b)
-      return popup(
-        t('Passenger history', 'ခရီးမှတ်တမ်း'),
-        person(v) +
-          select(
-            'accountStatus',
-            t('Status', 'အခြေအနေ'),
-            ['Active', 'Suspended', 'Banned'].map((k) => [k, k]),
-            S.blocked[b],
-          ) +
-          bookingTable(passengerHistory(b)),
-        btn('changeUser:' + b, t('Save status', 'သိမ်းရန်')),
-        true,
-      )
-    }
-    case 'changeUser':
-      if (value('accountStatus') === 'Active') delete S.blocked[b]
-      else S.blocked[b] = value('accountStatus')
-      return finish('Passenger status updated')
     case 'payTab':
       payTab = n
       filter = query = ''
@@ -3199,7 +3162,7 @@ function other(a, b, n) {
               'ငွေရှင်းရန်',
               'စာရင်းပြန်ဖွင့်ရန်',
               'ငွေထုတ်ရန်',
-              'အသုံးပြုသူစီမံရန်',
+              'ခရီးသည် စီမံရန်',
               'အကူအညီပေးရန်',
               'အစီရင်ခံစာထုတ်ရန်',
               'ဆက်တင်ပြင်ရန်',
@@ -3207,6 +3170,8 @@ function other(a, b, n) {
               'အသုံးစရိတ် စီမံရန်',
               'ယာဉ်မောင်း ဖျက်ရန်နှင့် ပြန်ယူရန်',
               'ကား ဖျက်ရန်နှင့် ပြန်ယူရန်',
+              'ခရီးသည် ဖျက်ရန်နှင့် ပြန်ယူရန်',
+              'ခရီးသည်အကောင့် စီမံရန်',
             ]),
           ),
         n === 1
@@ -3391,6 +3356,7 @@ document.addEventListener('change', (e) => {
   } else
     switch (o.id) {
       case 'filter':
+        if (view === 'people') PassengerUI.first()
         filter = o.value
         limit = 20
         break
@@ -3450,6 +3416,7 @@ document.addEventListener('input', (e) => {
   if (o.id === 'search') search(o.value)
   if (o.id === 'query') {
     const pos = o.selectionStart
+    if (view === 'people') PassengerUI.first()
     query = o.value
     limit = 20
     render()
@@ -3475,6 +3442,7 @@ function driverLink(d) {
 }
 function officeAction(a, b) {
   if (live.busy) return
+  if (a.startsWith('px')) return PassengerUI.handle(a, b)
   if (a.startsWith('sheet')) return TripSheet.handle(a, b)
   if (a.startsWith('ops')) return Operations.handle(a, b)
   if (a.startsWith('expense')) return ExpenseUI.handle(a, b)
@@ -3495,7 +3463,6 @@ function officeAction(a, b) {
     promos: 'addPromo togglePromo',
     staff: 'saveStaff',
     roles: 'saveRole deleteRole',
-    blocked: 'changeUser',
     announcements: 'post',
   }
   const fields =

@@ -36,6 +36,7 @@ function allowed(state, u, category, owner, write = false) {
   if (u.kind === 'office') {
     const permissions = roleOf(state, u)?.access || []
     const [screen, action] = rules[category]
+    if (write && category === 'passengerPhoto' && state.passengerData?.archived['R' + owner]) return false
     if (write && category === 'vehicle' && state.cars.some((v) => v.id === owner && v.archive))
       return false
     if (write && screen === 'drivers' && state.drivers.some((d) => d.id === owner && d.status === 'Archived'))

@@ -37,6 +37,8 @@ const permissionKeys = [
   'expense',
   'driverArchive',
   'carArchive',
+  'passengerArchive',
+  'passengerLogin',
 ]
 const layoutFor = (rows) =>
   rows.flatMap((n, i) => Array.from({ length: n }, (_, j) => String.fromCharCode(65 + i) + (j + 1)))
@@ -113,7 +115,6 @@ const access = {
   settle: 'settle settleYes closeDay',
   reopen: 'reopen reopenYes',
   payout: 'payout payOutYes rejectPayout payOutPaid',
-  user: 'changeUser',
   manageSupport: 'ackSOS resolve announce post',
   manageSettings:
     'saveBusiness method saveMethod removeMethod saveRate savePolicies promo addPromo togglePromo',

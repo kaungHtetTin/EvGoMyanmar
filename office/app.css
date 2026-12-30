@@ -2009,3 +2009,18 @@ dialog::backdrop {
   border-radius: 10px;
   background: var(--canvas);
 }
+
+/* Passenger directory */
+.pxKinds { display: flex; margin: 0 0 10px; }
+.pxIdentity { min-width: 0; overflow-wrap: anywhere; }
+.pxIdentity .sub { white-space: normal; max-width: 260px; }
+.pxPager { padding: 9px 12px; border-top: 1px solid var(--line); }
+.pxMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.pxMetrics .sub { background: #f1f7f5; padding: 10px; border-radius: 9px; overflow-wrap: anywhere; }
+.pxMetrics b { font-variant-numeric: tabular-nums; }
+@media(max-width: 520px){
+  .pxMetrics .sub { padding: 7px; font-size: 12px; }
+  .pxIdentity .sub { max-width: 165px; }
+  .pxKinds .tabs { width: 100%; }
+  .pxKinds .tabs button { flex: 1; padding-inline: 5px; }
+}

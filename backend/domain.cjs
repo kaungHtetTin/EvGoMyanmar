@@ -402,6 +402,7 @@ function project(s, role, user) {
     const permissions = staff?.active ? get(s.roles, staff.role)?.access : []
     const bookings = s.bookings.map(documentFor)
     s = { ...s, recoveries: recoveries(s) }
+    delete s.passengerData
     if (permissions?.includes('map') && permissions.includes('book')) return { ...s, bookings }
     return { ...s, bookings: bookings.map(({ trackingLinks, ...b }) => b) }
   }
@@ -514,7 +515,9 @@ function passenger(s, user, a, p) {
   if (a === 'book') {
     check(bookable(s, d), 'This departure is no longer open.')
     check(
-      user.phone && phone(p.phone) === phone(user.phone) && !s.blocked[p.phone],
+      Contact.canonical(p.phone) &&
+        Contact.canonical(p.phone) === Contact.canonical(user.phone) &&
+        !Contact.restriction(s.blocked, p.phone),
       'Contact the office about this account.',
     )
     check(
@@ -536,7 +539,7 @@ function passenger(s, user, a, p) {
       const seat = r.seat,
         price = d.prices[seat]
       check(valid(price) && price, 'Invalid seat price.')
-      check(Contact.number(r.phone) && !s.blocked[r.phone], 'Check passenger phone.')
+      check(Contact.number(r.phone) && !Contact.restriction(s.blocked, r.phone), 'Check passenger phone.')
       config.areas(business(s), d, { pickupPin: r.pickupPin, dropPin: r.dropPin })
       const extra = i === 0 ? p.parcels * rates.parcel : 0,
         cut = Math.min(discount, price + extra)
@@ -858,7 +861,6 @@ const adminFields = {
   saveStaff: 'staff',
   saveRole: 'roles',
   deleteRole: 'roles',
-  changeUser: 'blocked',
 }
 function office(s, user, a, p) {
   const staff = get(s.staff, user),
@@ -1138,6 +1140,7 @@ function office(s, user, a, p) {
         old = get(s.bookings, x.id),
         tr = get(s.trips, x.trip)
       check(!x.id || old, 'Booking no longer available.')
+      check(Contact.number(x.phone) && !Contact.restriction(s.blocked, x.phone), 'Check buyer phone.')
       check(
         bookable(s, tr, old?.trip === tr?.id) &&
           Array.isArray(x.riders) &&
@@ -1172,7 +1175,8 @@ function office(s, user, a, p) {
       const rows = x.riders.map((r, i) => {
         const prev = old?.riders[i]
         check(
-          !s.blocked[r.phone] && valid(r.extra) && Contact.number(r.phone) && r.canceled === !!prev?.canceled,
+          !Contact.restriction(s.blocked, r.phone) &&
+            valid(r.extra) && Contact.number(r.phone) && r.canceled === !!prev?.canceled,
         )
         if (prev?.canceled) return prev
         if (
@@ -1243,7 +1247,7 @@ function office(s, user, a, p) {
         date: old?.date || day(),
         status: old?.status || 'Pending',
         source: old?.source || 'Office',
-        accountId: old?.phone === x.phone ? old?.accountId : null,
+        accountId: Contact.canonical(old?.phone) === Contact.canonical(x.phone) ? old?.accountId : null,
         owner: text(x.owner),
         phone: text(x.phone),
         riders: rows,

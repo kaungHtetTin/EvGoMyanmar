@@ -499,12 +499,6 @@ async function apply(store, auth, u, body) {
           }
         }
       }
-      if (a === 'changeUser') {
-        const [accounts] = await c.query(
-          'SELECT id,kind,subject_id AS subject,enabled,phone FROM evgo_accounts',
-        )
-        for (const x of accounts) if (!access(s, x)) await revoke(c, x.id)
-      }
       await notifications.record(c, old, s, a)
     },
     { reserve: reserve || ['sos', 'ackSOS', 'resolve'].includes(a), request, timed },

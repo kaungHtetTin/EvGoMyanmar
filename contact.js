@@ -8,6 +8,16 @@ const Contact = {
       .replace(/[ ()-]/g, '')
     return /^\+?\d{7,15}$/.test(value) ? value : ''
   },
+  canonical(raw) {
+    return Contact.number(raw).replace(/^\+?959/, '09')
+  },
+  restriction(blocked, raw) {
+    const tel = Contact.canonical(raw)
+    if (!tel) return ''
+    if (blocked[tel]) return blocked[tel]
+    const key = Object.keys(blocked).find((k) => Contact.canonical(k) === tel)
+    return key ? blocked[key] : ''
+  },
   point(p) {
     return p &&
       Number.isFinite(p.lat) &&

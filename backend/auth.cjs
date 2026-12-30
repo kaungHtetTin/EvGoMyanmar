@@ -1,5 +1,6 @@
 const { randomBytes, scrypt, createHash, timingSafeEqual } = require('node:crypto')
 const derive = require('node:util').promisify(scrypt)
+const Contact = require('../contact.js')
 const { command } = require('./domain.cjs')
 const { areas, permissionKeys } = require('./seed.cjs')
 const digest = (v) => createHash('sha256').update(v).digest()
@@ -18,10 +19,7 @@ function check(v, msg) {
 }
 function phone(v) {
   if (!v) return null
-  let n = String(v)
-    .trim()
-    .replace(/[ ()-]/g, '')
-    .replace(/^\+?959/, '09')
+  const n = Contact.canonical(String(v))
   check(/^\+?\d{7,15}$/.test(n), 'Enter a valid phone number.')
   return n
 }
@@ -68,23 +66,15 @@ function publicUser(u) {
     enabled: !!u.enabled,
   }
 }
-function blocked(s, tel) {
-  if (!tel) return false
-  return Object.keys(s.blocked).some((key) => {
-    try {
-      return phone(key) === tel && s.blocked[key]
-    } catch {
-      return false
-    }
-  })
-}
 function access(state, u) {
   if (!u?.enabled) return false
   if (u.kind === 'office')
     return state.staff.some((x) => x.id === u.subject && x.active && state.roles.some((r) => r.id === x.role))
   if (u.kind === 'driver')
-    return state.drivers.some((x) => x.id === u.subject && !['Suspended', 'Banned', 'Archived'].includes(x.status))
-  return !blocked(state, u.phone)
+    return state.drivers.some(
+      (x) => x.id === u.subject && !['Suspended', 'Banned', 'Archived'].includes(x.status),
+    )
+  return !require('./passengers.cjs').statusFor(state, 'R' + u.id, u.phone)
 }
 function roleOf(state, u) {
   if (u.kind !== 'office') return null
@@ -243,6 +233,17 @@ async function start(store) {
     const action = url.pathname.slice('/api/auth/'.length)
     const kind = url.searchParams.get('role')
     requireAccess(kinds.includes(kind))
+    if (action === 'passengers') {
+      requireAccess(kind === 'office' && ['GET', 'POST'].includes(req.method))
+      const u = await identify(req, kind)
+      return require('./passengers.cjs').route(
+        store,
+        { recheck, limit },
+        u,
+        url.searchParams,
+        req.method === 'GET' ? null : p,
+      )
+    }
     if (req.method === 'GET') {
       if (action === 'terms') {
         const { state } = await store.current()
@@ -267,8 +268,20 @@ async function start(store) {
           }))
       return {
         revision,
-        users: list.filter((x) => x.kind !== 'driver' || !archived.has(x.subject)).map(publicUser),
-        pending: [...missing('office', state.staff), ...missing('driver', state.drivers.filter((d) => !archived.has(d.id)))],
+        users: list
+          .filter(
+            (x) =>
+              (x.kind !== 'driver' || !archived.has(x.subject)) &&
+              (x.kind !== 'passenger' || !state.passengerData?.archived['R' + x.id]),
+          )
+          .map(publicUser),
+        pending: [
+          ...missing('office', state.staff),
+          ...missing(
+            'driver',
+            state.drivers.filter((d) => !archived.has(d.id)),
+          ),
+        ],
       }
     }
     if (action === 'logout') {
@@ -315,8 +328,9 @@ async function start(store) {
       await store.change(
         (await store.current()).revision,
         (s) => {
-          if (data.phone) requireAccess(!blocked(s, data.phone))
+          if (data.phone) requireAccess(!Contact.restriction(s.blocked, data.phone))
           if (kind === 'driver') return command(s, 'driver', 0, 'register', data)
+          if (data.phone && s.passengerData) delete s.passengerData.guests[data.phone]
           s.logs.unshift({ at: new Date().toISOString(), user: data.name, text: 'Passenger registered' })
         },
         async (c, s, subject, old) => {
@@ -355,7 +369,11 @@ async function start(store) {
         await store.change(
           (await store.current()).revision,
           (s) => {
-            if (data.phone) requireAccess(!blocked(s, data.phone))
+            if (data.phone) requireAccess(!Contact.restriction(s.blocked, data.phone))
+            if (kind === 'passenger' && (data.phone || '') !== u.phone) {
+              require('./passengers.cjs').move(s, 'R' + u.id, u.phone, data.phone)
+              if (data.phone && s.passengerData) delete s.passengerData.guests[data.phone]
+            }
             if (kind === 'driver') {
               check(
                 !s.drivers.some((d) => d.id !== u.subject && phone(d.phone) === data.phone),
@@ -420,14 +438,22 @@ async function start(store) {
           await add(c, p.kind, p.subject, data, encoded, true)
         } else {
           const [[target]] = await c.execute(
-            'SELECT id,kind,subject_id FROM evgo_accounts WHERE id=? FOR UPDATE',
+            'SELECT id,kind,phone,subject_id FROM evgo_accounts WHERE id=? FOR UPDATE',
             [p.id],
           )
           requireAccess(
             target && target.id !== u.id && !(target.kind === 'office' && target.subject_id === 1),
           )
+          if (target.kind === 'passenger')
+            check(
+              !require('./passengers.cjs').statusFor(s, 'R' + target.id, target.phone),
+              'Manage restricted accounts in Passengers.',
+            )
           if (target.kind === 'driver')
-            check(s.drivers.some((d) => d.id === target.subject_id && d.status !== 'Archived'), 'Restore the driver first.')
+            check(
+              s.drivers.some((d) => d.id === target.subject_id && d.status !== 'Archived'),
+              'Restore the driver first.',
+            )
           if (action === 'reset') await resetTemporary(c, p.id, encoded)
           else {
             check(typeof p.enabled === 'boolean', 'Choose status.')
@@ -451,6 +477,7 @@ async function start(store) {
   return { identify, route, recheck, limit }
 }
 module.exports = {
+  add,
   hash,
   resetTemporary,
   publicUser,

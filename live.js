@@ -161,7 +161,7 @@ const live = {
     // A report or file can change without changing the compact Office snapshot.
     const officeUpdate = this.role === 'office' && item.revision !== this.revision
     const changed =
-      (officeUpdate && location.hash === '#reports') ||
+      (officeUpdate && ['#reports', '#people'].includes(location.hash)) ||
       initial ||
       local ||
       expired ||
