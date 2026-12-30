@@ -21,132 +21,6 @@ const ExpenseUI = (() => {
         : '')
     )
   }
-  function report({ kind, range, card, add, start, end }) {
-    const movements = []
-    for (const x of S.expenses) {
-      if (kind === 'expenses' && category && x.category !== category) continue
-      if (range(x.date)) movements.push({ x, date: x.date, amount: x.amount })
-      if (x.void && range(x.void.date)) movements.push({ x, date: x.void.date, amount: -x.amount })
-    }
-    movements.sort((a, b) => b.date.localeCompare(a.date) || b.x.id - a.x.id || a.amount - b.amount)
-    const total = sum(movements, (r) => r.amount)
-    const summary = new Map()
-    for (const { x, amount } of movements) {
-      const row = summary.get(x.categoryName) || [x.categoryName, 0, 0, 0]
-      row[amount < 0 ? 2 : 1] += Math.abs(amount)
-      row[3] += amount
-      summary.set(x.categoryName, row)
-    }
-    const reversed = t('Reversals', 'ပြန်ပယ်ငွေ'),
-      net = t('Net expenses', 'အသားတင်အသုံးစရိတ်'),
-      paid = t('Paid', 'ပေးငွေ')
-    if (kind === 'expenses') {
-      card(
-        paid,
-        sum(movements, (r) => Math.max(0, r.amount)),
-      )
-      card(
-        reversed,
-        sum(movements, (r) => Math.max(0, -r.amount)),
-      )
-      card(net, total)
-      add(
-        t('Voucher register', 'ပြေစာမှတ်တမ်း'),
-        [
-          t('Date', 'ရက်စွဲ'),
-          voucherLabel(),
-          categoryLabel(),
-          payeeLabel(),
-          accountLabel(),
-          'MMK',
-          t('Status', 'အခြေအနေ'),
-          referenceLabel(),
-          t('Staff', 'ဝန်ထမ်း'),
-          noteLabel(),
-        ],
-        movements.map(({ x, date, amount }) => [
-          date,
-          code(x.id),
-          x.categoryName,
-          x.payee,
-          x.account,
-          amount,
-          amount < 0 ? t('Reversal', 'ပြန်ပယ်') : x.void ? t('Reversed', 'ပယ်ပြီး') : paid,
-          x.reference,
-          amount < 0 ? x.void.staff : x.staff,
-          amount < 0 ? x.void.reason : x.note,
-        ]),
-      )
-    } else {
-      const result = new Map()
-      const month = (date) => {
-        const key = date.slice(0, 7)
-        if (!result.has(key)) result.set(key, { month: key, trips: 0, commission: 0, fees: 0, expenses: 0 })
-        return result.get(key)
-      }
-      // Include quiet months between postings, even when there is no activity.
-      month(start)
-      month(end)
-      const from = Date.parse(start.slice(0, 7) + '-01T00:00Z'),
-        until = Date.parse(end.slice(0, 7) + '-01T00:00Z')
-      const cursor = new Date(from)
-      while (cursor.getTime() < until && result.size < 240) {
-        month(cursor.toISOString())
-        cursor.setUTCMonth(cursor.getUTCMonth() + 1)
-      }
-      for (const d of S.trips) {
-        const stamp = d.finished || d.date
-        if (d.status !== 'Completed' || !range(stamp)) continue
-        const row = month(stamp)
-        row.trips++
-        row.commission += account(d).fee
-      }
-      for (const x of S.accounting.cancellationFees) if (range(x.date)) month(x.date).fees += x.amount
-      for (const x of movements) month(x.date).expenses += x.amount
-      const rows = [...result.values()].sort((a, b) => b.month.localeCompare(a.month))
-      const commission = t('Commission', 'ကော်မရှင်'),
-        fees = t('Cancellation fees / no-show', 'ပယ်ဖျက်ခ / ပျက်ကွက်ခ'),
-        profit = t('Profit / loss', 'အမြတ် / အရှုံး')
-      const income = sum(rows, (r) => r.commission + r.fees)
-      card(
-        commission,
-        sum(rows, (r) => r.commission),
-      )
-      card(
-        fees,
-        sum(rows, (r) => r.fees),
-      )
-      card(net, total)
-      card(profit, income - total)
-      add(
-        t('Monthly profit & loss', 'လစဉ်အမြတ်အရှုံးစာရင်း'),
-        [t('Month', 'လ'), t('Trips', 'ခရီးစဉ်'), commission, fees, t('Office income', 'ရုံးဝင်ငွေ'), net, profit],
-        rows.map((r) => [
-          r.month,
-          r.trips,
-          r.commission,
-          r.fees,
-          r.commission + r.fees,
-          r.expenses,
-          r.commission + r.fees - r.expenses,
-        ]),
-      )
-    }
-    add(
-      t('Spending by category', 'အမျိုးအစားအလိုက် အသုံးစရိတ်'),
-      [categoryLabel(), paid, reversed, net],
-      [...summary.values()].sort((a, b) => b[3] - a[3]),
-    )
-    return kind === 'expenses'
-      ? t(
-          'Select a voucher to view its receipt. Reversals are credited on the day they are entered.',
-          'ပြေစာအမှတ်ကို နှိပ်၍ကြည့်ပါ။ ပယ်ဖျက်သည့်နေ့တွင် ငွေပြန်ပေါင်းပါမည်။',
-        )
-      : t(
-          'Completed trip commission + retained cancellation and no-show fees − net office expenses. Based on completion and posting dates within the selected period.',
-          'ပြီးဆုံးခရီးစဉ် ကော်မရှင်၊ ပယ်ဖျက်ခနှင့် ပျက်ကွက်ခ စုစုပေါင်းမှ ရုံးအသုံးစရိတ်နုတ်ထားသည်။ ရွေးထားသော ကာလအတွင်းသာ တွက်ထားသည်။',
-        )
-  }
   function categoryList() {
     popup(
       t('Expense categories', 'အသုံးစရိတ်အမျိုးအစားများ'),
@@ -162,10 +36,29 @@ const ExpenseUI = (() => {
       action('expenseEdit:0', t('Add category', 'အမျိုးအစားသစ်')),
     )
   }
-  function voucher(id) {
-    const x = find(S.expenses, id)
-    if (!x) return flash(t('Voucher unavailable', 'ပြေစာမရှိပါ'))
-    const file = FileUI.find('voucher', id)
+  let selected,
+    generation = 0
+  async function voucher(id) {
+    const request = ++generation
+    let data
+    try {
+      const res = await fetch('/api/voucher?id=' + id, {
+        headers: { 'X-EVGO-Account': String(live.me.id) },
+        signal: AbortSignal.timeout(12000),
+      })
+      if (res.status === 401) return live.account()
+      if (!res.ok) throw Error('Voucher unavailable')
+      data = await res.json()
+      if (data.revision !== live.revision) {
+        await live.refresh()
+        throw Error('Refresh voucher')
+      }
+    } catch {
+      return flash(t('Voucher unavailable. Retry.', 'ပြေစာ ပြန်စမ်းပါ'))
+    }
+    if (request !== generation || view !== 'reports' || dlg.open || !can('reports')) return
+    const x = (selected = data.expense)
+    const file = data.url ? data : null
     popup(
       code(id),
       '<article class="expensePaper"><small>' +
@@ -261,6 +154,7 @@ const ExpenseUI = (() => {
     if (a === 'expensePost') {
       if ($('#voucher').files.length && !files.voucher)
         return flash(t('Wait for the photo to load.', 'ဓာတ်ပုံတင်နေပါသည်။'))
+      const posted = value('expenseDate')
       return commitFinance(
         'postExpense',
         0,
@@ -277,13 +171,14 @@ const ExpenseUI = (() => {
         (n) => {
           files = {}
           category = 0
-          Reports.reveal(find(S.expenses, n).date)
+          Reports.reveal(posted)
           voucher(n)
         },
       )
     }
     if (a === 'expenseReverse') {
-      const x = find(S.expenses, id)
+      const x = selected
+      if (x?.id !== id) return denied()
       return popup(
         t('Reverse expense', 'အသုံးစရိတ်ပြန်ပယ်မည်'),
         line(code(id), money(x.amount)) +
@@ -298,5 +193,5 @@ const ExpenseUI = (() => {
         voucher(id)
       })
   }
-  return { controls, report, handle, filter: (v) => (category = +v) }
+  return { controls, category: () => category, handle, filter: (v) => (category = +v) }
 })()

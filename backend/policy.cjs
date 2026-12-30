@@ -7,7 +7,7 @@ const expenses = require('./expenses.cjs')
 const { project, command, wallet, byTrip, publicCredit } = require('./domain.cjs')
 const { isDeepStrictEqual: equal } = require('node:util')
 const member = (s, u) => (u.kind === 'passenger' ? u : u.subject)
-function model(state, u) {
+function model(state, u, compact = false) {
   const s = { ...state, trips: state.trips.map(({ gpsSession, position, ...trip }) => trip) }
   requireAccess(access(state, u))
   const data = project(s, u.kind, member(s, u))
@@ -25,8 +25,12 @@ function model(state, u) {
   delete result.closings
   delete result.opening
   if (can('reports')) {
-    const indexed = byTrip(state)
-    result.accounting = require('./accounting.cjs').report(state, (s, id) => wallet(s, id, indexed))
+    if (compact)
+      result.accounting = { opening: state.opening || 0, closings: (state.closings || []).slice(-1) }
+    else {
+      const indexed = byTrip(state)
+      result.accounting = require('./accounting.cjs').report(state, (s, id) => wallet(s, id, indexed))
+    }
   } else {
     delete result.expenses
     delete result.expenseCategories

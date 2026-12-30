@@ -7,7 +7,7 @@ const FileUI = (() => {
     driverPhoto: ['Driver photo', 'ယာဉ်မောင်းဓာတ်ပုံ'],
     passengerPhoto: ['Profile photo', 'အကောင့်ဓာတ်ပုံ'],
     vehicle: ['Vehicle photo', 'ကားဓာတ်ပုံ'],
-    voucher: ['Expense voucher','အသုံးစရိတ်ပြေစာ'],
+    voucher: ['Expense voucher', 'အသုံးစရိတ်ပြေစာ'],
     payment: ['Payment screenshot', 'ငွေလွှဲပြေစာ'],
   }
   const states = {
@@ -37,20 +37,19 @@ const FileUI = (() => {
     text +
     ' <span>↗</span></button>'
   function bar() {
-    const n = records().filter((f) =>
-      office() ? f.status === 'Pending' : ['Rejected', 'Re-upload'].includes(f.status),
-    ).length
+    const n =
+      live.model.pendingFiles ??
+      records().filter((f) =>
+        office() ? f.status === 'Pending' : ['Rejected', 'Re-upload'].includes(f.status),
+      ).length
     return (
-      '<button type="button" data-files="all">' +
-      t('Files', 'ဖိုင်များ') +
-      (n ? ' · ' + n : '') +
-      '</button>'
+      '<button type="button" data-files="all">' + t('Files', 'ဖိုင်များ') + (n ? ' · ' + n : '') + '</button>'
     )
   }
   let scope, selected, filter, query, draft
   function describe(f) {
     const m = live.model
-    if(f.category==='voucher') return 'EXP-'+String(f.owner).padStart(6,'0')
+    if (f.category === 'voucher') return 'EXP-' + String(f.owner).padStart(6, '0')
     if (f.category === 'payment') {
       const s = m.slips.find((x) => x.id === f.owner)
       return s
@@ -117,15 +116,65 @@ const FileUI = (() => {
       '</strong><button type="button" aria-label="Close" data-file-close>×</button></header>'
     )
   }
+  let offset = 0,
+    generation = 0,
+    timer,
+    queueItems = [],
+    more = false
+  const paged = () => office() && scope === 'all' && live.model.pendingFiles !== undefined
+  async function queuePage(id) {
+    try {
+      const term = query.trim().toLowerCase()
+      const categories = Object.keys(titles).filter(
+        (k) => term && titles[k].some((v) => v.toLowerCase().includes(term)),
+      )
+      const params = new URLSearchParams({
+        revision: live.revision,
+        offset,
+        status: filter,
+        q: term,
+        categories: categories.join(','),
+      })
+      const res = await fetch('/api/file-page?' + params, {
+        headers: { 'X-EVGO-Account': String(live.me.id) },
+        signal: AbortSignal.timeout(15000),
+      })
+      if (res.status === 401) return live.account()
+      if (res.status === 409) await live.refresh()
+      if (!res.ok) throw Error('Page unavailable')
+      const data = await res.json()
+      if (id !== generation || !q('.file-list')) return
+      if (data.revision !== live.revision) return rows()
+      if (offset && !data.items.length) {
+        offset = 0
+        return rows()
+      }
+      queueItems = data.items
+      more = data.more
+      renderRows()
+    } catch {
+      if (id === generation && q('.file-list'))
+        q('.file-list').innerHTML = '<button data-file-page="0">' + t('Retry', 'ပြန်စမ်းရန်') + '</button>'
+    }
+  }
   function rows() {
+    const id = ++generation
+    clearTimeout(timer)
+    if (!paged()) return renderRows()
+    queueItems = []
+    q('.file-list').innerHTML = '<p role="status">…</p>'
+    timer = setTimeout(() => queuePage(id), query ? 180 : 0)
+  }
+  function renderRows() {
     q('.file-list').innerHTML =
-      slots()
+      (paged() ? queueItems : slots())
         .map((f, i) => {
           const title = label(f.category),
             name = describe(f)
           if (
-            (filter && filter !== f.status) ||
-            ![title, name, f.category, f.owner].join(' ').toLowerCase().includes(query.toLowerCase())
+            !paged() &&
+            ((filter && filter !== f.status) ||
+              ![title, name, f.category, f.owner].join(' ').toLowerCase().includes(query.toLowerCase()))
           )
             return ''
           return (
@@ -145,6 +194,22 @@ const FileUI = (() => {
           )
         })
         .join('') || '<p>' + t('No files here yet.', 'ဖိုင် မရှိသေးပါ။') + '</p>'
+    if (paged() && (offset || more)) {
+      q('.file-list').insertAdjacentHTML(
+        'beforeend',
+        '<div class="file-pager">' +
+          (offset
+            ? '<button type="button" data-file-page="-1">' + t('Previous', 'ရှေ့စာမျက်နှာ') + '</button>'
+            : '') +
+          '<small>' +
+          (offset + 1) +
+          '–' +
+          (offset + queueItems.length) +
+          '</small>' +
+          (more ? '<button type="button" data-file-page="1">' + t('Next', 'နောက်စာမျက်နှာ') + '</button>' : '') +
+          '</div>',
+      )
+    }
   }
   function list() {
     selected = null
@@ -169,13 +234,16 @@ const FileUI = (() => {
     if (queue) {
       const search = q('#file-search'),
         select = q('#file-filter')
+      search.maxLength = 96
       search.value = query
       select.value = filter
       search.oninput = () => {
+        offset = 0
         query = search.value
         rows()
       }
       select.onchange = () => {
+        offset = 0
         filter = select.value
         rows()
       }
@@ -184,6 +252,7 @@ const FileUI = (() => {
     panel.scrollTop = 0
   }
   function show(group = 'all') {
+    offset = 0
     scope = group
     filter = query = ''
     list()
@@ -259,11 +328,7 @@ const FileUI = (() => {
     q('#file-ready').innerHTML = ''
     q('.file-error').textContent = ''
     if (!file) return
-    if (
-      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-      file.size > 3000000 ||
-      !file.size
-    ) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3000000 || !file.size) {
       input.value = ''
       return error('JPG, PNG, WebP · 3 MB max')
     }
@@ -287,7 +352,12 @@ const FileUI = (() => {
     if (e.target === panel || b?.hasAttribute('data-file-close')) return panel.close()
     if (!b || live.busy) return
     if (b.hasAttribute('data-file-back')) return list()
-    if (b.hasAttribute('data-slot')) return details(slots()[+b.dataset.slot])
+    if (b.hasAttribute('data-file-page')) {
+      offset = Math.max(0, offset + 20 * Number(b.dataset.filePage))
+      panel.scrollTop = 0
+      return rows()
+    }
+    if (b.hasAttribute('data-slot')) return details((paged() ? queueItems : slots())[+b.dataset.slot])
     const status = b.dataset.decision
     if (status) {
       const note = q('#file-reason').value.trim()
@@ -299,6 +369,9 @@ const FileUI = (() => {
     }
   }
   panel.onclose = () => {
+    generation++
+    clearTimeout(timer)
+    queueItems = []
     draft = selected = null
     panel.replaceChildren()
   }
@@ -314,6 +387,7 @@ const FileUI = (() => {
     refresh() {
       if (!panel.open) return
       if (!selected) return rows()
+      if (paged()) return list()
       const current = slots().find((f) => f.category === selected.category && f.owner === selected.owner)
       if (
         !current ||

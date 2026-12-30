@@ -20,11 +20,16 @@ def test(tmp):
     accountant=o.activate('office',3)
     office=f.page('office','#reports',1366)
     click=lambda a:f.click(office,a)
-    select=lambda k:office.select_option('#reportKind',k)
+    def loaded():
+        office.wait_for_selector('[data-report-loaded]',state='attached',timeout=9000)
+    def select(kind):
+        office.select_option('#reportKind',kind)
+        loaded()
     today=office.evaluate('day()')
     yesterday=office.evaluate('day(-1)')
     select('profit')
     def profit():
+        loaded()
         return [int(s.replace(',','')) for s in office.locator('.reportCards strong').all_inner_texts()]
     before=profit()
     rider=dict(seat='B1',name='Thu',phone='09900000000',pickup='A',drop='B')
@@ -59,6 +64,7 @@ def test(tmp):
     assert '9,000 MMK' in office.inner_text('dialog')
     assert len(office.pdf())>4000
     click('close')
+    loaded()
     assert 'EXP-000001' in office.inner_text('main')
     model=o.state()['model']
     item=next(x for x in model['files'] if x['category']=='voucher')

@@ -238,3 +238,5 @@ dialog.file-panel {
     display: none;
   }
 }
+.file-pager{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 0}
+.file-pager button,.file-list [data-file-page]{border:1px solid #d6dfe4;border-radius:8px;padding:8px 12px;color:inherit;background:transparent;font:inherit;cursor:pointer}

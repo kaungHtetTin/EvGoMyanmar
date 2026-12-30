@@ -57,7 +57,7 @@ def test():
  for category in ['Driving licence','NRC · Front']:
   o.locator('.file-row',has_text=category).click()
   o.click('[data-decision="Verified"]')
-  o.wait_for_selector('.file-list')
+  o.wait_for_selector('.file-list .file-row')
  assert o.locator('[data-state="Verified"]').count()==2
  o.click('[data-file-close]')
  o.click('[data-act="driver:13"]')

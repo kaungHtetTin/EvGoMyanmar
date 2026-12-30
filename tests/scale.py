@@ -15,7 +15,7 @@ def server(cwd,env):
     p=subprocess.Popen(['node','server.js'],cwd=cwd,env={**env,'PORT':str(PORT)},stdout=subprocess.PIPE)
     try:
         assert p.stdout.readline().strip()==b'EV GO ready'
-        yield
+        yield p
     finally:
         p.terminate()
         p.wait(timeout=10)
@@ -41,7 +41,7 @@ def benchmark(cwd,env):
         users=fixtures(PORT)
         o=users['office']
         def get(suffix='',token=''):
-            r=Request(o.base+'/api/state?role=office'+suffix,headers={'X-EVGO-Sync':'1','X-EVGO-Base':token,'Accept-Encoding':'gzip'})
+            r=Request(o.base+'/api/state?role=office'+suffix,headers={'X-EVGO-Sync':'1','X-EVGO-Pages':'1','X-EVGO-Base':token,'Accept-Encoding':'gzip'})
             with o.opener.open(r,timeout=20) as res:
                 data=res.read()
                 if res.headers.get('Content-Encoding')=='gzip':

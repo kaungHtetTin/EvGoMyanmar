@@ -24,14 +24,15 @@ function fail(status, message) {
 }
 function validOwner(state, category, owner) {
   if (!Number.isSafeInteger(owner) || owner <= 0 || !Object.hasOwn(rules, category)) return false
-  if (category === 'voucher') return state.expenses?.some(x=>x.id===owner)
+  if (category === 'voucher') return state.expenses?.some((x) => x.id === owner)
   if (category === 'passengerPhoto') return true
   const rows = category === 'payment' ? state.slips : category === 'vehicle' ? state.cars : state.drivers
   return rows.some((x) => x.id === owner)
 }
 function allowed(state, u, category, owner, write = false) {
   if (!validOwner(state, category, owner)) return false
-  if (category === 'voucher') return !write && u.kind==='office' && roleOf(state,u)?.access.includes('reports')
+  if (category === 'voucher')
+    return !write && u.kind === 'office' && roleOf(state, u)?.access.includes('reports')
   if (u.kind === 'office') {
     const permissions = roleOf(state, u)?.access || []
     const [screen, action] = rules[category]
@@ -110,18 +111,7 @@ async function save(c, category, owner, content, account, status = 'Pending') {
     await c.execute('DELETE FROM evgo_files WHERE category=? AND owner_id=?', [category, owner])
   await c.execute(
     'INSERT INTO evgo_files(file_id,category,owner_id,uploader,created_ms,byte_count,review_status,iv,auth_tag,ciphertext) VALUES(?,?,?,?,?,?,?,?,?,?)',
-    [
-      id,
-      category,
-      owner,
-      account,
-      Date.now(),
-      content.length,
-      status,
-      iv,
-      cipher.getAuthTag(),
-      encrypted,
-    ],
+    [id, category, owner, account, Date.now(), content.length, status, iv, cipher.getAuthTag(), encrypted],
   )
   return id
 }
@@ -146,6 +136,122 @@ function decrypt(file, row) {
   decipher.setAuthTag(row.auth_tag)
   return Buffer.concat([decipher.update(row.ciphertext), decipher.final()])
 }
+const permitted = (state, u) => {
+  const access = roleOf(state, u)?.access || []
+  return Object.keys(rules).filter((k) => access.includes(rules[k][0]))
+}
+function metadata(state, u, f) {
+  return {
+    ...f,
+    editable: allowed(state, u, f.category, f.owner, true),
+    url: '/api/files/' + f.id + '?role=' + u.kind,
+  }
+}
+// Identity slots are required for approval; the general queue and passenger
+// profiles are read on demand. Never fetch the encrypted blobs in either query.
+async function officeSlots(store, state, u) {
+  const cats = permitted(state, u)
+  if (!cats.length) return { files: [], pendingFiles: 0 }
+  const [[{ pendingFiles }]] = await store.pool.query(
+    "SELECT COUNT(*) AS pendingFiles FROM evgo_files WHERE review_status='Pending' AND byte_count>0 AND category IN (?)",
+    [cats],
+  )
+  const slots = cats.filter((k) => !['passengerPhoto', 'payment', 'voucher'].includes(k))
+  const files = []
+  if (slots.length) {
+    const [rows] = await store.pool.query(
+      'SELECT ' + summary + ' FROM evgo_files WHERE category IN (?) AND byte_count>0',
+      [slots],
+    )
+    for (const f of rows) if (allowed(state, u, f.category, f.owner)) files.push(metadata(state, u, f))
+  }
+  return { files, pendingFiles }
+}
+async function voucher(store, u, params) {
+  const { state, revision } = u.snapshot
+  requireAccess(roleOf(state, u)?.access.includes('reports'))
+  const id = Number(params.get('id'))
+  const expense = state.expenses?.find((x) => x.id === id)
+  if (!expense) fail(404, 'Expense unavailable.')
+  const [[file]] = await store.pool.execute(
+    "SELECT file_id FROM evgo_files WHERE category='voucher' AND owner_id=? AND byte_count>0",
+    [id],
+  )
+  return { revision, expense, url: file ? '/api/files/' + file.file_id + '?role=office' : null }
+}
+async function page(store, u, params) {
+  const { state, revision } = u.snapshot
+  const cats = permitted(state, u)
+  requireAccess(cats.length > 0)
+  const q = (params.get('q') || '').trim(),
+    status = params.get('status') || '',
+    offset = Number(params.get('offset') || 0)
+  check(
+    q.length <= 96 &&
+      ['', 'Pending', 'Verified', 'Rejected', 'Re-upload'].includes(status) &&
+      Number.isSafeInteger(offset) &&
+      offset >= 0 &&
+      offset <= 10000000,
+    'Invalid file filters.',
+  )
+  if (Number(params.get('revision')) !== revision) fail(409, 'Refresh and try again.')
+  const where = ['f.category IN (?)', 'f.byte_count>0'],
+    args = [cats]
+  if (status) {
+    where.push('f.review_status=?')
+    args.push(status)
+  }
+  let joins = ''
+  if (q) {
+    joins = ` LEFT JOIN evgo_drivers d ON f.category IN ('licence','nrc','nrcBack','driverPhoto') AND d.id=f.owner_id
+      LEFT JOIN evgo_cars c ON f.category='vehicle' AND c.id=f.owner_id
+      LEFT JOIN evgo_slips s ON f.category='payment' AND s.id=f.owner_id`
+    const fields = [
+      'f.category',
+      'f.owner_id',
+      'a.display_name',
+      'a.phone',
+      "CONCAT('BK-',s.booking_id)",
+      "CONCAT('PAY-',s.id)",
+      's.amount',
+      "IF(f.category='voucher',CONCAT('EXP-',LPAD(f.owner_id,6,'0')),NULL)",
+      ...['d.name', 'd.phone', 'c.model', 'c.plate', 's.method'].map(
+        (x) => 'JSON_UNQUOTE(JSON_EXTRACT(' + x.split('.')[0] + ".details,'$." + x.split('.')[1] + "'))",
+      ),
+    ]
+    const matches = (params.get('categories') || '').split(',').filter((k) => cats.includes(k))
+    where.push(
+      "(LOCATE(LOWER(?),LOWER(CONCAT_WS(' '," +
+        fields.join(',') +
+        ')))>0' +
+        (matches.length ? ' OR f.category IN (?)' : '') +
+        ')',
+    )
+    args.push(q)
+    if (matches.length) args.push(matches)
+  }
+  const sql =
+    `SELECT f.file_id AS id,f.category,f.owner_id AS owner,f.created_ms AS created,f.byte_count AS bytes,
+    f.review_status AS status,f.reviewed_ms AS reviewed,f.review_note AS note, CONCAT_WS(' · ',a.display_name,a.phone) AS label
+    FROM evgo_files f LEFT JOIN evgo_accounts a ON f.category='passengerPhoto' AND a.kind='passenger' AND a.id=f.owner_id` +
+    joins +
+    ' WHERE ' +
+    where.join(' AND ') +
+    ' ORDER BY f.created_ms DESC,f.file_id DESC LIMIT 21 OFFSET ?'
+  return store.transact(async (c) => {
+    const [[meta]] = await c.query('SELECT revision FROM evgo_meta WHERE id=1')
+    if (meta.revision !== revision) fail(409, 'Refresh and try again.')
+    const [rows] = await c.query(sql, [...args, offset])
+    return {
+      revision,
+      more: rows.length > 20,
+      items: rows
+        .slice(0, 20)
+        .filter((f) => allowed(state, u, f.category, f.owner))
+        .map((f) => metadata(state, u, f)),
+    }
+  })
+}
 async function list(store, state, u) {
   const where = [],
     args = []
@@ -169,8 +275,8 @@ async function list(store, state, u) {
     where.push("(category='passengerPhoto' AND owner_id=?)")
     args.push(u.id)
     // Resolve ownership from the same authorized snapshot, then use the file index.
-    const mine = new Set(state.bookings.filter(b => b.accountId === u.id).map(b => b.id))
-    const ids = state.slips.filter(slip => mine.has(slip.booking)).map(slip => slip.id)
+    const mine = new Set(state.bookings.filter((b) => b.accountId === u.id).map((b) => b.id))
+    const ids = state.slips.filter((slip) => mine.has(slip.booking)).map((slip) => slip.id)
     if (ids.length) {
       where.push("(category='payment' AND owner_id IN (?))")
       args.push(ids)
@@ -198,14 +304,13 @@ async function list(store, state, u) {
     }))
 }
 async function review(c, state, u, p) {
-  const [[file]] = await c.execute('SELECT ' + summary + ' FROM evgo_files WHERE file_id=? AND byte_count>0 FOR UPDATE', [
-    String(p.id),
-  ])
+  const [[file]] = await c.execute(
+    'SELECT ' + summary + ' FROM evgo_files WHERE file_id=? AND byte_count>0 FOR UPDATE',
+    [String(p.id)],
+  )
   check(file, 'The file was replaced. Refresh the list.')
   requireAccess(
-    u.kind === 'office' &&
-      file.category !== 'payment' &&
-      allowed(state, u, file.category, file.owner, true),
+    u.kind === 'office' && file.category !== 'payment' && allowed(state, u, file.category, file.owner, true),
   )
   check(['Verified', 'Rejected', 'Re-upload'].includes(p.status), 'Choose a review decision.')
   const reason = String(p.note || '').trim()
@@ -230,9 +335,7 @@ async function bindKey(db, secret) {
     throw Error('Set EVGO_FILE_KEY to a persistent 32-byte random key in hex. See FILES.md.')
   key = Buffer.from(secret, 'hex')
   const fp = createHash('sha256').update(key).digest()
-  await db.execute('INSERT INTO evgo_file_key(id,fingerprint) VALUES(1,?) ON DUPLICATE KEY UPDATE id=1', [
-    fp,
-  ])
+  await db.execute('INSERT INTO evgo_file_key(id,fingerprint) VALUES(1,?) ON DUPLICATE KEY UPDATE id=1', [fp])
   const [[stamp]] = await db.query('SELECT fingerprint FROM evgo_file_key WHERE id=1')
   if (!stamp.fingerprint.equals(fp))
     throw Error('EVGO_FILE_KEY does not match this database. Restore the original key.')
@@ -353,6 +456,9 @@ async function prepareImport(c, s) {
   }
 }
 module.exports = {
+  page,
+  officeSlots,
+  voucher,
   claimProof,
   reviewProof,
   initialize,

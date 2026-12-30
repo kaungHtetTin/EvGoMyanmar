@@ -78,6 +78,8 @@ const live = {
   },
   async fetch(init, since = '') {
     const headers = { ...init.headers, 'X-EVGO-Sync': '1' }
+    if (this.role === 'office' && typeof Reports !== 'undefined' && Reports.paged)
+      headers['X-EVGO-Pages'] = '1'
     const base = this.ticket,
       previous = this.model
     if (base) headers['X-EVGO-Base'] = base
@@ -156,7 +158,10 @@ const live = {
       }
     this.me = item.me
     this.user = item.me.subject || item.me.id
+    // A report or file can change without changing the compact Office snapshot.
+    const officeUpdate = this.role === 'office' && item.revision !== this.revision
     const changed =
+      (officeUpdate && location.hash === '#reports') ||
       initial ||
       local ||
       expired ||
@@ -171,7 +176,7 @@ const live = {
       FileUI.refresh()
       Inbox.paint()
       if (initial) Inbox.init(item.pushKey)
-    }
+    } else if (officeUpdate) FileUI.refresh()
     this.status('Connected')
   },
   async refresh(initial = false) {

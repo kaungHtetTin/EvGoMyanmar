@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS evgo_files (
   auth_tag BINARY(16) NOT NULL,
   ciphertext MEDIUMBLOB NOT NULL,
   UNIQUE (category,owner_id),
-  INDEX (review_status,created_ms)
+  INDEX (review_status,created_ms),
+  INDEX evgo_file_page(created_ms,file_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Each account has its own feed. Read receipts never change a booking revision.

@@ -32,7 +32,9 @@ function observe(req, res) {
     }
     if (ms > 2000) counts.slow++
     if (status >= 500 || ms > 2000)
-      console.error(JSON.stringify({ event: 'evgo.api', status, ms, at: Date.now() }))
+      console.error(
+        JSON.stringify({ event: status >= 500 ? 'EVGO_API_5XX' : 'evgo.api', status, ms, at: Date.now() }),
+      )
   })
 }
 function monitor(store) {

@@ -96,6 +96,22 @@ async function serve(req, res) {
     if (!(await health.healthy())) res.statusCode = 503
     return json(res, { ok: res.statusCode === 200 })
   }
+  if (req.method === 'GET' && route === '/api/voucher') {
+    const u = await auth.identify(req, 'office')
+    return json(res, await files.voucher(store, u, url.searchParams))
+  }
+  if (req.method === 'GET' && (route === '/api/reports' || route === '/api/file-page')) {
+    const u = await auth.identify(req, 'office')
+    res.allowCompression = /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/i.test(
+      req.headers['accept-encoding'] || '',
+    )
+    return json(
+      res,
+      route === '/api/reports'
+        ? require('./backend/reports.cjs').page(u, url.searchParams)
+        : await files.page(store, u, url.searchParams),
+    )
+  }
   if (route === '/api/directory' && req.method === 'GET') {
     const u = await auth.identify(req, url.searchParams.get('role'))
     return json(res, await require('./backend/directory.cjs').page(store, u, url.searchParams))
@@ -181,12 +197,16 @@ async function serve(req, res) {
       return res.end()
     }
     const modern = req.headers['x-evgo-sync'] === '1'
-    const model = policy.model(state, u)
+    const compact = modern && u.kind === 'office' && req.headers['x-evgo-pages'] === '1'
+    const model = policy.model(state, u, compact)
     if (modern && u.kind === 'office') {
       model.activityCount = model.logs.length
       model.logs = model.logs.slice(0, 20)
     }
-    model.files = await files.list(store, state, u)
+    if (compact) {
+      delete model.expenses
+      Object.assign(model, await files.officeSlots(store, state, u))
+    } else model.files = await files.list(store, state, u)
     const inbox = await notifications.page(store, auth, u)
     res.allowCompression = /\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))/i.test(
       req.headers['accept-encoding'] || '',
@@ -309,9 +329,22 @@ async function start() {
   server.listen(Number(process.env.PORT || 3000), process.env.HOST || '0.0.0.0', () =>
     console.log('EV GO ready'),
   )
+  let stopping = false
   const stop = () => {
-    server.close(() => store.close())
-    setTimeout(() => server.closeAllConnections(), 2500).unref()
+    if (stopping) return
+    stopping = true
+    console.log('EVGO_DRAIN')
+    server.close(async () => {
+      try {
+        await store.close()
+        console.log('EVGO_STOP')
+      } catch {
+        console.error('EVGO_SHUTDOWN_FAILED')
+        process.exitCode = 1
+      }
+    })
+    // Allow an in-flight payment or upload to finish before releasing the pool.
+    setTimeout(() => server.closeAllConnections(), 30000).unref()
   }
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)

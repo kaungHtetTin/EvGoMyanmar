@@ -290,6 +290,13 @@ async function open(env = process.env, imported = null) {
   try {
     const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8')
     for (const sql of schema.split(';')) if (sql.trim()) await pool.query(sql)
+    const [fileIndex] = await pool.query("SHOW INDEX FROM evgo_files WHERE Key_name='evgo_file_page'")
+    if (!fileIndex.length)
+      try {
+        await pool.query('CREATE INDEX evgo_file_page ON evgo_files(created_ms,file_id)')
+      } catch (e) {
+        if (e.code !== 'ER_DUP_KEYNAME') throw e
+      }
     const [indices] = await pool.query("SHOW INDEX FROM evgo_bookings WHERE Key_name='evgo_status_page'")
     if (!indices.length)
       try {

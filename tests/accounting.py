@@ -38,7 +38,11 @@ def test(tmp):
     assert sum(x['driverCash'] for x in tx)==10000
     assert len([x for x in tx if x['type']=='Refund'])==2
     assert '5,000' in page.inner_text('.reportCards')
-    select=lambda kind:page.select_option('#reportKind',kind)
+    def loaded():
+        page.wait_for_selector('[data-report-loaded]',state='attached',timeout=9000)
+    def select(kind):
+        page.select_option('#reportKind',kind)
+        loaded()
     select('bank')
     assert '52,000' in page.inner_text('main') and '09000000300' in page.inner_text('main')
     for k in ['statement','settlements','journal','balances','route','vehicle','day','month','refunds','commission','operations']:
@@ -47,6 +51,7 @@ def test(tmp):
     select('statement')
     page.select_option('#reportDriver','1')
     page.fill('#reportEnd',page.evaluate('day(2)'))
+    loaded()
     assert 'TR-902' in page.inner_text('main')
     for action,ext in [('reportExcel','xlsx'),('reportCSV','csv')]:
         with page.expect_download() as download:click(action)
@@ -59,7 +64,7 @@ def test(tmp):
     assert len(page.pdf(landscape=True))>5000
     page.evaluate('window.print=()=>window.didPrint=true')
     click('reportPrint')
-    assert page.evaluate('window.didPrint')
+    page.wait_for_function('window.didPrint === true')
     select('book')
     click('reportToday')
     click('reportClose')
